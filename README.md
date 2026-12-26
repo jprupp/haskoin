@@ -5,8 +5,8 @@ block chain store with a web API, an indexer and a wallet, and the smaller
 libraries they are built on.
 
 Each package has its own repository. This one ties them together: it records a
-commit of each as a Git submodule, and it is the one place for **issues** and
-**pull requests** about any of them.
+commit of each as a Git submodule, and it has the instructions for Claude that
+they share ([CLAUDE.md](CLAUDE.md)).
 
 ## Packages
 
@@ -44,13 +44,10 @@ git clone --recurse-submodules https://github.com/jprupp/haskoin.git
 
 The packages are in `repos/`.
 
-## Report a bug or ask for a feature
+## Report a bug, ask for a feature or send a change
 
-[Open an issue here](https://github.com/jprupp/haskoin/issues), and name the
-package and its version.
-
-## Send a change
-
+Use the repository of the package. If you don't know which one it is, or it is
+about several, [open an issue here](https://github.com/jprupp/haskoin/issues).
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
