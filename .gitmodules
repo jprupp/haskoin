@@ -1,0 +1,60 @@
+[submodule "repos/haskoin-store"]
+	path = repos/haskoin-store
+	url = https://github.com/jprupp/haskoin-store.git
+	branch = master
+[submodule "repos/haskoin-core"]
+	path = repos/haskoin-core
+	url = https://github.com/jprupp/haskoin-core.git
+	branch = master
+[submodule "repos/haskoin-client"]
+	path = repos/haskoin-client
+	url = https://github.com/jprupp/haskoin-client.git
+	branch = master
+[submodule "repos/warpy"]
+	path = repos/warpy
+	url = https://github.com/jprupp/warpy.git
+	branch = master
+[submodule "repos/warpy-server"]
+	path = repos/warpy-server
+	url = https://github.com/jprupp/warpy-server.git
+	branch = master
+[submodule "repos/nqe"]
+	path = repos/nqe
+	url = https://github.com/jprupp/nqe.git
+	branch = master
+[submodule "repos/secp256k1-haskell"]
+	path = repos/secp256k1-haskell
+	url = https://github.com/jprupp/secp256k1-haskell.git
+	branch = master
+[submodule "repos/murmur3"]
+	path = repos/murmur3
+	url = https://github.com/jprupp/murmur3.git
+	branch = master
+[submodule "repos/statsd-rupp"]
+	path = repos/statsd-rupp
+	url = https://github.com/jprupp/statsd-rupp.git
+	branch = master
+[submodule "repos/testbed"]
+	path = repos/testbed
+	url = https://github.com/jprupp/testbed.git
+	branch = master
+[submodule "repos/tools"]
+	path = repos/tools
+	url = https://github.com/jprupp/tools.git
+	branch = master
+[submodule "repos/bytewise"]
+	path = repos/bytewise
+	url = https://github.com/jprupp/bytewise.git
+	branch = master
+[submodule "repos/sediment"]
+	path = repos/sediment
+	url = https://github.com/jprupp/sediment.git
+	branch = master
+[submodule "repos/haskoin-indexer"]
+	path = repos/haskoin-indexer
+	url = https://github.com/jprupp/haskoin-indexer.git
+	branch = master
+[submodule "repos/haskoin-wallet"]
+	path = repos/haskoin-wallet
+	url = https://github.com/jprupp/haskoin-wallet.git
+	branch = master
