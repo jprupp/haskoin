@@ -74,6 +74,10 @@ maintains all of them.
 - A Stack that comes from Nix, as in `nix shell nixpkgs#stack`, always runs with
   `STACK_ROOT=~/.cache/stack-nix`, never against `~/.stack`: sharing it breaks
   the installed Stack.
+- Before the first use of any `STACK_ROOT` other than `~/.stack`, link the hooks
+  into it: `mkdir -p "$STACK_ROOT" && ln -sfn ~/.stack/hooks "$STACK_ROOT/hooks"`.
+  Without the hook there, Stack downloads a GHC of its own, several gigabytes for
+  each version, instead of using GHCup's.
 - Format with `haskell-format` (ormolu). Run hpack first when a module is new.
 
 ## Code
