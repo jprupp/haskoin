@@ -5,6 +5,9 @@ of its own only for facts about its own code; where the two differ, the
 package's file wins. haskoin-indexer and haskoin-wallet keep complete files of
 their own.
 
+Private notes are in AGENTS.local.md beside this file, which is not in git.
+Where there is one, read it first: @AGENTS.local.md
+
 ## The project
 
 Haskoin is one project made of several packages, each in its own repository
@@ -19,9 +22,9 @@ maintains all of them.
   computer, in containers and virtual machines where it needs them.
 - Issues and pull requests are open in every package's repository.
 - The other packages are built as if haskoin-indexer and haskoin-wallet did not
-  exist: neither ever holds back a change. The master of haskoin-indexer stays
-  equal to its upstream's, and our work on it goes on branches. The master of
-  haskoin-wallet is its upstream's with our commits on top.
+  exist: neither ever holds back a change. The master of each is its upstream's
+  with our commits on top. To take the upstream's, reset master to it and apply
+  our commits again.
 - rocksdb-haskell and rocksdb-query are archived: do not use them.
 
 ## Changes and releases
@@ -68,6 +71,9 @@ maintains all of them.
   name of the package, are the release build: do not mix them with `haskell-dev` in one session, since each
   switch compiles everything again.
 - `haskell-dev` builds without optimisation: never time anything with it.
+- A Stack that comes from Nix, as in `nix shell nixpkgs#stack`, always runs with
+  `STACK_ROOT=~/.cache/stack-nix`, never against `~/.stack`: sharing it breaks
+  the installed Stack.
 - Format with `haskell-format` (ormolu). Run hpack first when a module is new.
 
 ## Code
