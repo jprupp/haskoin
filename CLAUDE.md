@@ -138,11 +138,12 @@ thing once and link to it, and keep to the structure the README has.
 
 ## Line length
 
-Every line of code is under 120 columns: Haskell, `package.yaml`, scripts and the examples in the documentation. Split a long string with
-`unwords [...]`, `unlines [...]` or a string gap (`\` at the end of a line and at the
-start of the next), and a long constant into pieces of equal width. Leave a
-line long only where a tool needs it so (a URL, a lock file).
-`haskell-dev` refuses a longer line that a change adds. List them all with
+Every line of code is under 120 columns: Haskell, `package.yaml`, scripts and
+the examples in the documentation. Split a long string with `unwords [...]`,
+`unlines [...]` or a string gap (`\` at the end of a line and at the start of
+the next), and a long constant into pieces of equal width. Leave a line long
+only where a tool needs it so (a URL, a lock file). `haskell-dev` refuses a
+longer line that a change adds. List them all with
 `git ls-files '*.hs' '*.yaml' '*.md' | xargs grep -n '.\{120,\}'`.
 
 ## Scripts
