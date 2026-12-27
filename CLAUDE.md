@@ -12,21 +12,33 @@ and a submodule here under `repos/`. The agent that works from this repository
 maintains all of them.
 
 - This repository has the only `stack.yaml` and the only flake, which build every
-  package from `repos/`. A package has neither, nor any other Nix file; it keeps
-  its CI, which builds it with the `stack.yaml` here. haskoin-indexer and
-  haskoin-wallet are the exception: they keep their upstream's files.
+  package from `repos/`. A package has neither, nor any other Nix file.
+  haskoin-indexer and haskoin-wallet are the exception: they keep their
+  upstream's files.
+- No repository has CI on GitHub. Every check and test runs on the maintainer's
+  computer, in containers and virtual machines where it needs them.
 - Issues and pull requests are open in every package's repository.
-- The master branches of haskoin-indexer and haskoin-wallet stay equal to their
-  upstream's. Our work on them goes on branches.
+- The other packages are built as if haskoin-indexer and haskoin-wallet did not
+  exist: neither ever holds back a change. The master of haskoin-indexer stays
+  equal to its upstream's, and our work on it goes on branches. The master of
+  haskoin-wallet is its upstream's with our commits on top.
 - rocksdb-haskell and rocksdb-query are archived: do not use them.
 
 ## Changes and releases
 
-- One branch per feature. When it is ready (see below), squash it onto master,
-  push, and see CI pass on master. Fix a failure at once.
-- A change across packages goes from the leaves up. The CI of a package builds it
-  with the newest master of the others. The submodules here are updated last,
-  after the merges; they are the only pins between the packages.
+- The project changes in one step. A feature has one branch name, in this
+  repository and in each package that it touches; the submodules that it does not
+  touch stay at the head of their master. Outside of this: haskoin-indexer and
+  haskoin-wallet.
+- Nothing is pushed, branch or master, until everything compiles together, here:
+  `stack build --test --no-run-tests --bench --no-run-benchmarks`. A push sends the
+  packages first and this repository last, so it never names a commit that
+  GitHub lacks: `git push --recurse-submodules=on-demand`.
+- To merge, once each package touched, and each that depends on it, is ready (see
+  below): squash the branch onto master in every package, point the submodules
+  here at the squashed commits, squash here, push as above, and delete the branch
+  in every repository that had it. The submodules are the only pins between
+  the packages.
 - Name the flake here with `?submodules=1`, as in `nix build '.?submodules=1#NAME'`:
   the packages are in the submodules. A new file counts from `git add -N` on.
 - Never run `git submodule update`, `git submodule deinit` or `git clean` on a
@@ -102,8 +114,9 @@ says why.
 - A program that a test needs comes from the flake, through testbed, never
   from the machine. If it cannot be had the test fails; it does not skip.
 - Use a Unix socket where a program offers one. Add no relay where it does not.
-- GitHub CI is one job, Stack on Ubuntu with the system's libraries. Heavier
-  tests run locally before a release.
+- Before a release, every package runs `haskell-dev test` and `haskell-dev docs` by
+  itself, and haskoin-store its long tests: the packages, the pod and every
+  installation (its `docs/testing.md`).
 
 ## Documentation goes with every change
 
@@ -125,15 +138,15 @@ thing once and link to it, and keep to the structure the README has.
 
 ## Line length
 
-Every line of code is under 120 columns: Haskell, `package.yaml`, workflows,
-scripts and the examples in the documentation. Split a long string with
+Every line of code is under 120 columns: Haskell, `package.yaml`, scripts and the examples in the documentation. Split a long string with
 `unwords [...]`, `unlines [...]` or a string gap (`\` at the end of a line and at the
 start of the next), and a long constant into pieces of equal width. Leave a
-line long only where a tool needs it so (a URL, a lock file). List them with
+line long only where a tool needs it so (a URL, a lock file).
+`haskell-dev` refuses a longer line that a change adds. List them all with
 `git ls-files '*.hs' '*.yaml' '*.md' | xargs grep -n '.\{120,\}'`.
 
 ## Scripts
 
 Multi-line scripts go in their own files, for example under `scripts/`, not
-inside a workflow. One that must stay embedded has one command per line, and a
+inside another file. One that must stay embedded has one command per line, and a
 comment for each step that is not obvious.
