@@ -5,6 +5,37 @@ of its own only for facts about its own code; where the two differ, the
 package's file wins. haskoin-indexer and haskoin-wallet keep complete files of
 their own.
 
+## The project
+
+Haskoin is one project made of several packages, each in its own repository
+and a submodule here under `repos/`. The agent that works from this repository
+maintains all of them.
+
+- Each package keeps its own `stack.yaml`, lock file, flake and CI. There is no
+  shared `stack.yaml`.
+- Issues and pull requests are open in every package's repository.
+- The master branches of haskoin-indexer and haskoin-wallet stay equal to their
+  upstream's. Our work on them goes on branches.
+- rocksdb-haskell and rocksdb-query are archived: do not use them.
+
+## Changes and releases
+
+- One branch per feature. When it is ready (see below), squash it onto master,
+  push, and see CI pass on master. Fix a failure at once.
+- A change across packages goes from the leaves up. Each package pins the new
+  master of those it depends on, in `stack.yaml` and `flake.nix`. The submodules
+  here are updated last, after the merges.
+- Never run `git submodule update`, `git submodule deinit` or `git clean` on a
+  checkout that may hold unpushed branches or worktrees.
+- Before a release, move to the newest Stackage snapshot, the newest stable
+  Bitcoin Core and Bitcoin Cash Node, and the newest stable NixOS branch. Then
+  run the full release tests: Stack, the packages and every way to install.
+- A release to Hackage, and anything that cannot be undone, needs the
+  maintainer's approval.
+- Never commit a secret, a private key, an extended public key of a real wallet
+  or details of a private server. These repositories are public.
+- Tests never run through Cabal directly, only through `haskell-dev` or Stack.
+
 ## Build and test
 
 - Build: `haskell-dev build`. All tests: `haskell-dev test`. One spec:
