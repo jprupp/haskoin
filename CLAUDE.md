@@ -54,6 +54,28 @@ maintains all of them.
 - `haskell-dev` builds without optimisation: never time anything with it.
 - Format with `haskell-format` (ormolu). Run hpack first when a module is new.
 
+## Code
+
+- Simplicity first. A small gain does not justify new machinery; a very large
+  one may, if the complexity stays in one place, tested and explained.
+- Plain types and plain `IO`: no monad transformers (Conduit is the
+  exception), no `MonadIO` or `MonadUnliftIO` in a new API, no Liquid Haskell.
+- No silent default in place of a partial function: `fromMaybe 0` hides a
+  broken invariant even where a guard makes it unreachable today. Prefer a
+  type that cannot hold the bad value, then `Maybe` or `Either`, then a loud
+  `error` that names the function and the invariant.
+- Haskell first. Where measured gains justify native code, prefer Rust to C.
+- No limit or cost tuned to one machine: measure what the work uses, and adapt.
+- Concurrent code is right by design: state what must hold, model it as a pure
+  machine, check the model. Do not stack fixes on a design that fails.
+- Edit `package.yaml`, never the `.cabal` file: hpack writes it, and git keeps
+  the result.
+- Version bounds admit the versions of the pinned nixpkgs as well as the
+  Stackage snapshot's. No jailbreak, no `allow-newer`. The Nix shell ignores
+  bounds: compare them by hand when a pin moves.
+- `haskell-dev test` builds no benchmark: build them when a signature they
+  use changes.
+
 ## Tests rest on events, not on time
 
 A test passes or fails only on an event: a message seen, a thread's state, a
@@ -63,6 +85,21 @@ timeout is a generous backstop whose expiry is a failure. Polling in place of
 an event backs off from tens of milliseconds to a few hundred. Where
 `threadDelay` is the honest tool (pacing, simulated work), a one-line comment
 says why.
+
+## What to test
+
+- Our own code, not the documented behaviour of a dependency. Undocumented
+  behaviour that our code cannot avoid is worth a test that says so.
+- Nothing internal to the compiler, the runtime or the system: no live heap,
+  collections, resident memory or counts of system calls. Counting what our
+  own code asks for is fine.
+- A few random cases, and each edge written out as an example. One network,
+  unless the code differs by network; one node, unless the nodes differ.
+- A program that a test needs comes from the flake, through testbed, never
+  from the machine. If it cannot be had the test fails; it does not skip.
+- Use a Unix socket where a program offers one. Add no relay where it does not.
+- GitHub CI is one job, Stack on Ubuntu with the system's libraries. Heavier
+  tests run locally before a release.
 
 ## Documentation goes with every change
 
