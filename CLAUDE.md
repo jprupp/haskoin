@@ -11,8 +11,10 @@ Haskoin is one project made of several packages, each in its own repository
 and a submodule here under `repos/`. The agent that works from this repository
 maintains all of them.
 
-- Each package keeps its own `stack.yaml`, lock file, flake and CI. There is no
-  shared `stack.yaml`.
+- This repository has the only `stack.yaml` and the only flake, which build every
+  package from `repos/`. A package has neither, nor any other Nix file; it keeps
+  its CI, which builds it with the `stack.yaml` here. haskoin-indexer and
+  haskoin-wallet are the exception: they keep their upstream's files.
 - Issues and pull requests are open in every package's repository.
 - The master branches of haskoin-indexer and haskoin-wallet stay equal to their
   upstream's. Our work on them goes on branches.
@@ -22,9 +24,11 @@ maintains all of them.
 
 - One branch per feature. When it is ready (see below), squash it onto master,
   push, and see CI pass on master. Fix a failure at once.
-- A change across packages goes from the leaves up. Each package pins the new
-  master of those it depends on, in `stack.yaml` and `flake.nix`. The submodules
-  here are updated last, after the merges.
+- A change across packages goes from the leaves up. The CI of a package builds it
+  with the newest master of the others. The submodules here are updated last,
+  after the merges; they are the only pins between the packages.
+- Name the flake here with `?submodules=1`, as in `nix build '.?submodules=1#NAME'`:
+  the packages are in the submodules. A new file counts from `git add -N` on.
 - Never run `git submodule update`, `git submodule deinit` or `git clean` on a
   checkout that may hold unpushed branches or worktrees.
 - Before a release, move to the newest Stackage snapshot, the newest stable
@@ -45,11 +49,11 @@ maintains all of them.
 - `haskell-dev` is a script of [jprupp/tools](https://github.com/jprupp/tools)
   and must be on the `PATH`. A package's settings for it are in its
   `haskell-dev.toml`. A change to the script is a change to jprupp/tools.
-- It runs Cabal in the development shell of the package's flake, in
-  `dist-haskell-dev-nix*`. A new module must be in git (`git add -N`) first.
+- It runs Cabal in the package's development shell of the flake here, in
+  `dist-haskell-dev-nix*` of the package. A new module must be in git (`git add -N`) first.
 - A change is ready when one pass of `haskell-dev test` and `haskell-dev docs`
-  succeeds. `stack build`, `stack test`, `stack haddock` and `stack bench` are the
-  release build: do not mix them with `haskell-dev` in one session, since each
+  succeeds. `stack build`, `stack test`, `stack haddock` and `stack bench`, with the
+  name of the package, are the release build: do not mix them with `haskell-dev` in one session, since each
   switch compiles everything again.
 - `haskell-dev` builds without optimisation: never time anything with it.
 - Format with `haskell-format` (ormolu). Run hpack first when a module is new.

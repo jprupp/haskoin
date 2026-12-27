@@ -1,0 +1,51 @@
+# The one build plan of Haskoin: every package of the project, from its own
+# folder under repos/. Build one with `stack build NAME`, test it with
+# `stack test NAME`. haskoin-indexer and haskoin-wallet follow the masters of
+# their upstreams, which build on an older GHC and an older haskoin-core: they
+# keep a build plan of their own.
+resolver: nightly-2026-12-26
+
+packages:
+  - repos/bytewise
+  - repos/haskoin-client
+  - repos/haskoin-core
+  - repos/haskoin-store
+  - repos/murmur3
+  - repos/nqe
+  - repos/secp256k1-haskell
+  - repos/sediment
+  - repos/statsd-rupp
+  - repos/testbed
+  - repos/warpy
+  - repos/warpy-server
+
+extra-deps:
+  # hedis is not in the snapshot, for its dependency errors, which needs a
+  # transformers-compat before 0.8
+  - hedis-0.16.5
+  - errors-2.3.0
+  - transformers-compat-0.7.2
+  # the benchmarks of bytewise
+  - tasty-bench-0.4.1
+
+# The options of a command line, such as --ghc-options=-Werror, are for the
+# packages that it names, and not for those they are built on
+apply-ghc-options: targets
+
+ghc-options:
+  "$everything": -O2
+  # Specialise the polymorphic message loops to their concrete monads, so that
+  # none that goes through a dictionary leaks
+  haskoin-store: -fspecialise-aggressively -fexpose-all-unfoldings
+  nqe: -fspecialise-aggressively -fexpose-all-unfoldings
+
+# The libraries that `stack --nix` takes from nixpkgs
+nix:
+  packages:
+    - cacert
+    - curl
+    - openssl
+    - perl
+    - pkg-config
+    - secp256k1
+    - zlib

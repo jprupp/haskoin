@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Check that the pins of the Nix flake agree with those of Stack.
+
+The packages are built two ways, by Stack (stack.yaml, stack.yaml.lock) and
+by Nix (flake.nix, flake.lock, nix/). Each names the packages of others in its
+own files, and nothing but this check keeps them in step. The two may build
+different versions: Stack follows the newest nightly, and Nix the newest
+release of NixOS. It checks, or for others' packages reports:
+
+  1. each Hackage version of nix/hackage.nix (`hackage "NAME" "VERSION"`)
+     and the version of Stack's plan (stack ls dependencies): a difference
+     is a note;
+  2. each Hackage extra-dep of stack.yaml and the version that Nix builds,
+     nix/hackage.nix's or nixpkgs' own: a difference is a note;
+  3. each Hackage revision of nix/hackage.nix (`revised "N" "HASH"`) with
+     the hash of the .cabal that stack.yaml.lock records, if both build the
+     same version;
+  4. the version of each program of the tests that the flake builds (the
+     nodes of nix/nodes, Valkey of nixpkgs) with the release that the tests
+     of haskoin-store expect of it (`release` of its
+     test/Haskoin/Store/Services.hs);
+  5. the SHA-256 of each node's release archive in haskoin-store's
+     native/versions (written by nix/store/native.nix, for
+     scripts/install-native --store) with the line of that archive in the
+     release's SHA256SUMS, downloaded. The list's signature is not checked
+     here: take the hashes from a list whose signature you checked when a pin
+     changes.
+
+It needs stack and nix on the PATH, the network the first time Nix
+reads nixpkgs, and the network for the lists of 5. It exits 0 when all
+that must agree does, 1 with a line for each problem, and 2 when it cannot
+check. Run it after changing a pin on either side; CI does not run it.
+
+    scripts/check-nix-pins
+"""
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+STORE = "repos/haskoin-store"
+
+
+def cannot(message):
+    print(f"check-nix-pins: cannot check: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def read(name):
+    return (REPO / name).read_text()
+
+
+def stack_extra_deps(stack_yaml):
+    """The Hackage extra-deps of stack.yaml: NAME-VERSION, by name."""
+    deps = {}
+    for line in stack_yaml.splitlines():
+        m = re.match(r"^\s*-\s+([A-Za-z][\w-]*?)-(\d+(?:\.\d+)*)\s*$", line)
+        if m:
+            deps[m.group(1)] = m.group(2)
+    return deps
+
+
+def lock_cabal_hashes(stack_lock):
+    """The SHA-256 of the .cabal of each Hackage package of stack.yaml.lock, by name and version."""
+    return {
+        (name, version): digest
+        for name, version, digest in re.findall(
+            r"hackage:\s*([A-Za-z][\w-]*?)-(\d+(?:\.\d+)*)@sha256:([0-9a-f]{64})", stack_lock
+        )
+    }
+
+
+def stack_plan():
+    """Stack's version of every package of the build plan, tests included."""
+    out = subprocess.run(
+        # read-only: the check writes no stack.yaml.lock of its own
+        ["stack", "--lock-file", "read-only", "ls", "dependencies", "--test", "--bench", "--separator", " "],
+        cwd=REPO, capture_output=True, text=True,
+    )
+    if out.returncode != 0:
+        cannot("stack ls dependencies failed:\n" + out.stderr)
+    return dict(line.split(" ", 1) for line in out.stdout.splitlines() if " " in line)
+
+
+def nixpkgs_versions(rev, nar_hash, names):
+    """nixpkgs' version of each Haskell package named, at the locked commit."""
+    if not names:
+        return {}
+    ref = f"github:NixOS/nixpkgs/{rev}?narHash={nar_hash}"
+    attrs = " ".join(f'"{n}" = hs."{n}".version or null;' for n in names)
+    expr = f'let hs = (builtins.getFlake "{ref}").legacyPackages.x86_64-linux.haskellPackages; in {{ {attrs} }}'
+    out = subprocess.run(
+        ["nix", "eval", "--json", "--impure", "--expr", expr], capture_output=True, text=True
+    )
+    if out.returncode != 0:
+        cannot("nix eval of nixpkgs failed:\n" + out.stderr)
+    return json.loads(out.stdout)
+
+
+def main():
+    for tool in ["stack", "nix"]:
+        if shutil.which(tool) is None:
+            cannot(f"{tool} is not on the PATH")
+    stack_yaml = read("stack.yaml")
+    stack_lock = read("stack.yaml.lock")
+    hackage = read("nix/hackage.nix")
+    lock = json.loads(read("flake.lock"))["nodes"]
+    problems = []
+    notes = []
+
+    # 1. what nix/hackage.nix builds, beside Stack's plan
+    built = dict(re.findall(r'hackage\s+"([\w-]+)"\s+"([\d.]+)"', hackage))
+    plan = stack_plan()
+    for name, version in sorted(built.items()):
+        if name not in plan:
+            notes.append(f"{name} {version}: built by Nix only (Stack's plan does not have it)")
+        elif plan[name] != version:
+            notes.append(f"{name}: Stack builds {plan[name]}, nix/hackage.nix {version}")
+
+    # 2. the extra-deps of stack.yaml, beside what Nix builds
+    extra = stack_extra_deps(stack_yaml)
+    unnamed = sorted(n for n in extra if n not in built)
+    nixpkgs = lock["nixpkgs"]["locked"]
+    theirs = nixpkgs_versions(nixpkgs["rev"], nixpkgs["narHash"], unnamed)
+    for name in unnamed:
+        if theirs.get(name) != extra[name]:
+            notes.append(f"{name}: Stack builds {extra[name]}, nixpkgs has {theirs.get(name)}")
+
+    # 3. the revisions of Hackage, against stack.yaml.lock
+    hashes = lock_cabal_hashes(stack_lock)
+    for revision, digest, name in re.findall(
+        r'revised\s+"(\d+)"\s+"([0-9a-f]{64})"\s*\(\s*hackage\s+"([\w-]+)"', hackage
+    ):
+        locked = hashes.get((name, built[name]))
+        if locked is None:
+            notes.append(f"{name} {built[name]}: revision {revision} applied by Nix only")
+        elif locked != digest:
+            problems.append(f"{name}: revision {revision} of nix/hackage.nix is .cabal {digest}, "
+                            f"stack.yaml.lock records {locked}")
+
+    # 4. the programs of the tests, against the releases that the tests expect
+    services = read(f"{STORE}/test/Haskoin/Store/Services.hs")
+    expected = dict(re.findall(r'(\w+Program) -> "([^"]+)"', services))
+    programs = {"bitcoind": "BitcoindProgram", "bitcoin-cash-node": "BchnProgram", "valkey": "ValkeyProgram"}
+    out = subprocess.run(
+        ["nix", "eval", "--json", f"git+file://{REPO}?submodules=1#packages.x86_64-linux",
+         "--apply", "ps: builtins.mapAttrs (_: n: ps.${n}.version) "
+                    "{ bitcoind = \"bitcoind\"; bitcoin-cash-node = \"bitcoin-cash-node\"; valkey = \"valkey\"; }"],
+        capture_output=True, text=True,
+    )
+    if out.returncode != 0:
+        cannot("nix eval of the flake's programs failed:\n" + out.stderr)
+    versions = json.loads(out.stdout)
+    for attribute, constructor in programs.items():
+        version = versions.get(attribute)
+        if version != expected.get(constructor):
+            wanted = expected.get(constructor)
+            problems.append(f"{attribute}: the flake builds {version}, Services.hs expects {wanted}")
+
+    # 5. the archives of the nodes for scripts/install-native, against the releases' SHA256SUMS
+    archives = {}
+    for line in read(f"{STORE}/native/versions").splitlines():
+        if line.strip() and not line.startswith("#"):
+            chain, field, value = line.split()
+            archives.setdefault(chain, {})[field] = value
+    for chain, a in archives.items():
+        sums = f"{a['sums-from']}/{a['sums']}"
+        try:
+            with urllib.request.urlopen(sums, timeout=60) as response:
+                listed = response.read().decode()
+        except OSError as e:
+            cannot(f"cannot download {sums}: {e}")
+        theirs = [d for d, name in re.findall(r"^([0-9a-f]{64}) [ *]?(\S+)$", listed, re.M) if name == a["archive"]]
+        if theirs != [a["sha256"]]:
+            problems.append(f"native/versions: {chain} {a['version']}: {a['archive']} is {a['sha256']}, "
+                            f"its release's SHA256SUMS has {theirs or 'no line for it'}")
+
+    for note in notes:
+        print(f"note: {note}")
+    if problems:
+        print("Pins to correct:", file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
+        sys.exit(1)
+    print("The pins that must agree do.")
+
+
+if __name__ == "__main__":
+    main()
