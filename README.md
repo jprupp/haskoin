@@ -8,8 +8,8 @@ Each package has its own repository. This one ties them together: it records a
 commit of each as a Git submodule, and it has what builds them, the one
 `stack.yaml` and the one Nix flake of the project. The packages have neither, so
 that every package is built with the same compiler and the same dependencies, and
-with each other's code as it is here. The instructions for Claude that they share
-are here too ([CLAUDE.md](CLAUDE.md)).
+with each other's code as it is here. The instructions for agents that they share
+are here too ([AGENTS.md](AGENTS.md)).
 
 ## Packages
 
