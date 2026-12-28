@@ -1,9 +1,8 @@
 # The one build plan of Haskoin: every package of the project, from its own
 # folder under repos/. Build one with `stack build NAME`, test it with
 # `stack test NAME`. haskoin-indexer and haskoin-wallet follow the masters of
-# their upstreams, which build on an older GHC and an older haskoin-core: they
-# keep a build plan of their own.
-resolver: nightly-2026-12-26
+# their upstreams, and so they keep a build plan of their own.
+resolver: nightly-2026-12-27
 
 packages:
   - repos/bytewise

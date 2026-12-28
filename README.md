@@ -66,8 +66,7 @@ In the folder of a package Stack finds this `stack.yaml` by itself. `stack build
 without a name builds every package, also there, so name the one you want.
 
 haskoin-indexer and haskoin-wallet are not in this `stack.yaml`. They follow
-other repositories, which build them with an older compiler and an
-older haskoin-core, and they keep their own build files.
+other repositories, and so they keep their own build files.
 
 ## Build with Nix
 

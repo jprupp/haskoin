@@ -34,7 +34,7 @@ packages:
     hackage: tasty-bench-0.4.1
 snapshots:
 - completed:
-    sha256: 3bc8c23e8f97673eeee4bde6df07a2e7ab4afca00e4c75a653dff4194554a21c
+    sha256: 859945e8864e0552af0fe376a8798cf754ecc04304f8075f0b19bc746fad3e54
     size: 657607
-    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/12/26.yaml
-  original: nightly-2026-12-26
+    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/12/27.yaml
+  original: nightly-2026-12-27
