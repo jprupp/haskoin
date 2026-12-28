@@ -29,6 +29,11 @@ maintains all of them.
 
 ## Changes and releases
 
+- All work happens on a feature branch, here and in every submodule it touches.
+  Create it before the first commit. Never commit to master while coding: master
+  receives only finished, squashed features.
+- Keep master free of noise: one commit for each feature in each repository, with
+  no fixups or work in progress. On a feature branch, commit as often as you like.
 - The project changes in one step. A feature has one branch name, in this
   repository and in each package that it touches; the submodules that it does not
   touch stay at the head of their master. Outside of this: haskoin-indexer and
@@ -37,18 +42,21 @@ maintains all of them.
   `stack build --test --no-run-tests --bench --no-run-benchmarks`. A push sends the
   packages first and this repository last, so it never names a commit that
   GitHub lacks: `git push --recurse-submodules=on-demand`.
-- To merge, once each package touched, and each that depends on it, is ready (see
-  below): squash the branch onto master in every package, point the submodules
-  here at the squashed commits, squash here, push as above, and delete the branch
-  in every repository that had it. The submodules are the only pins between
-  the packages.
+- Nothing reaches master until every package under `repos/` passes its tests, not
+  only those the feature touches, and each package touched is ready (see below).
+  Only haskoin-indexer and haskoin-wallet do not hold back the others.
+- To merge: squash the branch onto master in every package, point the submodules
+  here at the squashed commits, squash here, push as above, and delete the branch,
+  local and remote, in every repository that had it. The submodules are the only
+  pins between the packages.
 - Name the flake here with `?submodules=1`, as in `nix build '.?submodules=1#NAME'`:
   the packages are in the submodules. A new file counts from `git add -N` on.
 - Never run `git submodule update`, `git submodule deinit` or `git clean` on a
   checkout that may hold unpushed branches or worktrees.
 - Before a release, move to the newest Stackage snapshot, the newest stable
   Bitcoin Core and Bitcoin Cash Node, and the newest stable NixOS branch. Then
-  run the full release tests: Stack, the packages and every way to install.
+  run all the release tests: Stack, the packages and every way to install (see
+  "What to test"). No release goes out until every one of them passes.
 - A release to Hackage, and anything that cannot be undone, needs the
   maintainer's approval.
 - Never commit a secret, a private key, an extended public key of a real wallet
