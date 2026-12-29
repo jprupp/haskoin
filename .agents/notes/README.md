@@ -15,7 +15,5 @@ and the traps. Read the files that fit your task.
 ## Keeping them useful
 
 - Only what an agent can use now: facts, design choices and traps. No history, status or changelog.
-- No rules on how to write to the maintainer, when to ask, or which models and reviewers to use.
 - Change or delete a line when it stops being true. A note that the code or a document now says goes away.
-- A rule for every task belongs in [AGENTS.md](../../AGENTS.md), a fact about one package's code in that package.
-- These files are public: no server, path on one computer, key, request of a person or figure about money.
+- The [notes](../skills/notes/SKILL.md) skill says how they are kept.

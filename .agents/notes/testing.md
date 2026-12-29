@@ -1,15 +1,5 @@
 # Testing
 
-The rules are in "Tests rest on events, not on time" and "What to test" of [AGENTS.md](../../AGENTS.md).
-
-## Aims
-
-- A package's suite takes about a minute. A longer one is a sign of too much code. Cut repetition, never what a test
-  guards.
-- If the documents of a dependency are unclear, write a test and find out.
-- What our code assumes about a node or about Redis has a test against the real program.
-- While other work waits, run only what the change touches, the most telling test first.
-
 ## Reading a run
 
 - The total line of `haskell-dev test` does not count a test process that crashed: it can say "0 failures" while the
@@ -20,12 +10,6 @@ The rules are in "Tests rest on events, not on time" and "What to test" of [AGEN
   them pending.
 - haskoin-indexer's specs that need a node are pending, not failed, when none can be had, unless `CI=true`. Those
   that run the built `haskoin-indexer` are pending when it is not beside the test program. Read the pending count.
-
-## Memory
-
-- `haskell-dev` passes no RTS options, and only some suites cap their heap. For a cap, run the built test program
-  with `+RTS -M4g`. Do not set `GHCRTS`: it breaks hpack.
-- An uncapped run can take tens of gigabytes: give it a memory limit of the system's as well.
 
 ## Concurrency and hangs
 
@@ -64,8 +48,20 @@ alone. The cause is not known: a lost event, or a backstop too short.
 - A missing program makes a test pending by an Hspec exception. In a thread joined with async's `link` that is a
   failure instead.
 
-## Networks and keys
+## Networks and programs
 
-Test on regtest and testnet only, with extended public keys that are not sensitive: generated ones or published test
-vectors. Speed measurements may also run on mainnet, with such keys. No test, benchmark or report uses the key or the
-requests of a real wallet or user.
+- Tests run on regtest and testnet. Speed measurements may also run on mainnet, with keys that are not sensitive.
+- A network or a node is one where the code does not differ between them.
+- A program that a test needs comes from testbed, which takes it from the flake. Where the version matters it has a
+  variable of its own (`inVariable`), so that testbed never takes the machine's.
+- A test whose program cannot be had is pending, for a user. A check of ours sets `TESTBED_NO_SKIP=1`, as
+  `haskell-dev` and the flake do: there it fails.
+- Programs are reached through Unix sockets where they offer one.
+- What our code assumes about a node or about Redis has a test against the real program.
+- Undocumented behaviour of a dependency that our code cannot avoid gets a test that says so.
+
+## Waiting
+
+- A timeout is a generous backstop whose expiry is a failure. Polling in place of an event backs off from tens of
+  milliseconds to a few hundred.
+- Where `threadDelay` is the honest tool (pacing, simulated work), a one-line comment says why.

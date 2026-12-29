@@ -5,13 +5,14 @@ description: Review one slice of a change, a range of commits limited to some pa
 # Review one slice of a change
 
 You need the repository, the range of commits and the paths. **Read only:** edit, commit and push nothing. Read
-`AGENTS.md` first, and the package's own if it has one. Use `git diff RANGE -- PATHS`, and read the code around each
+`AGENTS.md`, the package's own, and the rules of the [feature](../feature/SKILL.md), [run-tests](../run-tests/SKILL.md)
+and package skills first. Use `git diff RANGE -- PATHS`, and read the code around each
 change.
 
 Look for, in this order:
 
 1. behaviour that changed without being meant to;
-2. breaks of a rule in `AGENTS.md`;
+2. breaks of a rule in any of those;
 3. faults of concurrency and resources: leaks, unbounded growth, missing cleanup;
 4. version bounds or pins that drifted;
 5. documentation that the change made false.

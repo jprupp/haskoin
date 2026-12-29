@@ -11,7 +11,7 @@ the options. `docs/testing.md` of haskoin-store says what the deep ones prove an
 
 1. Commit the branch, with every package at the commit that it names. Edit nothing in that checkout until the run
    ends: use another worktree for other work.
-2. Move the pins to the newest first ("Changes and releases" in `AGENTS.md`). A pin that moves later means the whole
+2. Move the pins to the newest first (the [release](../release/SKILL.md) skill). A pin that moves later means the whole
    run again.
 3. Look at `scripts/run_checks.py list release`. The script's own tests fail if a release test of haskoin-store is
    missing from it.

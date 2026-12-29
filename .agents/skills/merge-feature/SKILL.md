@@ -1,11 +1,18 @@
 ---
 name: merge-feature
-description: Merge a finished feature branch of Haskoin onto master, squashed and tested, in this repository and every package it touches, and delete the branch. Use when the maintainer asks to merge a feature or to finish a branch, or to bring a checkout up to master. Not for haskoin-indexer or haskoin-wallet, nor for a release to Hackage.
+description: Merge a finished feature branch of Haskoin onto master, squashed and tested, in this repository and every package it touches, and delete the branch. Use before anything is merged, squashed or pushed to a master, when the maintainer asks to merge a feature or finish a branch, or to bring a checkout up to master. The script does not merge haskoin-indexer or haskoin-wallet; not for a release to Hackage.
 ---
 # Merge a feature
 
-The rules are in "Changes and releases" of `AGENTS.md`. `scripts/merge_feature.py` carries them out, and its head
-says what it guarantees. Do not squash, move submodules or push master by hand. Pushing needs write access: without
+## Rules
+
+- Squash each feature into one commit per repository.
+- Sign every commit. If signing fails, stop and say so.
+- Merge to master only when every package passes its tests.
+
+haskoin-indexer and haskoin-wallet do not hold back the others, and are merged apart: run their tests, squash onto
+their master, sign and push, before the merge here names their commit. `scripts/merge_feature.py` does the rest, and
+its head says what it guarantees. Do not squash, move submodules or push master by hand. Pushing needs write access: without
 it, open a pull request as `CONTRIBUTING.md` says.
 
 1. **Commit everything** on the branch: first in each package touched, then here with their new commits

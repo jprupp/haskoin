@@ -1,12 +1,7 @@
 # What is settled
 
-Choices of the maintainer that neither [AGENTS.md](../../AGENTS.md) nor a package's documents say. Each stands until
+Choices of the maintainer that neither the rules nor a package's documents say. Each stands until
 the maintainer changes it. If you think one is wrong, say so, with figures: do not undo it.
-
-## Simplicity
-
-Aim for 80% of a requirement with 20% of the code. A complex change comes with a text on its architecture, and
-figures.
 
 ## Keep, and do not bring back
 
@@ -53,6 +48,8 @@ Authentication with passkeys is meant to come. The rest of the design is in `rep
 
 ## Haskell and native code
 
+- The code uses plain types and plain `IO`. Conduit is the only monad transformer in use.
+- New native code is Rust where it can be.
 - Plain `IO` is the choice for the future, not a stop-gap. Do not rewrite existing code for it unasked.
 - An effects library (bluefin was considered) is put off, because of its risks. Until then: pure step functions, and
   records of `IO` functions at the boundary.

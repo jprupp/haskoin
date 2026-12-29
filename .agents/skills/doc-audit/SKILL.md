@@ -5,7 +5,7 @@ description: Check the documentation of a Haskoin package (README, docs, changel
 # Check the documentation against the code
 
 You need the package, and a part to look at if not all of it. **Read only:** edit, commit and push nothing. Read
-`AGENTS.md` first, and the package's own if it has one: they have the rules for documentation.
+`AGENTS.md` first, and the package's own; the [feature](../feature/SKILL.md) skill says what documentation holds.
 
 Look for:
 
@@ -13,10 +13,9 @@ Look for:
 - examples that would not compile or run;
 - links to files or headings that do not exist;
 - two documents that contradict each other;
-- steps that name something removed;
-- lines longer than `AGENTS.md` allows.
+- steps that name something removed.
 
-Look in the code before you report a claim as false. Skip style, unless a rule asks for it.
+Look in the code before you report a claim as false. Skip style.
 
 Report one line for each finding: file and line, what it says, what is true, with the file and line in the code, and
 whether you confirmed it or find it plausible. End with the count. None is a fine answer.

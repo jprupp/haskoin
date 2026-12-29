@@ -5,7 +5,7 @@ description: Check, without changing anything, that one Haskoin package is ready
 # Is this package ready to release?
 
 You need the package and the version to release. **Read only:** edit, tag, push and upload nothing. Read `AGENTS.md`
-first, and the package's own if it has one. The package is in `repos/NAME`.
+first, and the package's own. The package is in `repos/NAME`.
 
 **The package**
 - `package.yaml` and the generated `.cabal` file have the version asked for, and the README names it.

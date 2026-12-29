@@ -2,7 +2,7 @@
 
 What a new computer needs to build, test, release-test and push Haskoin. Follow the steps in order, run
 `scripts/check-dev-machine` to see what is still missing, and end with the commands that
-[prove it works](#7-prove-it). The rules of the work are in [AGENTS.md](AGENTS.md).
+[prove it works](#7-prove-it). The rules of the work are in [AGENTS.md](AGENTS.md) and the skills it lists.
 
 ## The computer
 

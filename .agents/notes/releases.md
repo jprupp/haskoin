@@ -1,14 +1,14 @@
 # Releases and packaging
 
-The rules are in "Changes and releases" of [AGENTS.md](../../AGENTS.md), the checks in the `release-check` and
-`release-tests` skills.
+The steps are in the `release` skill, the checks in the `release-check` and `release-tests` skills.
 
 ## Releasing
 
 - Hackage releases are made in batches, each version on the maintainer's word, with `haskell-release` of
   jprupp/tools. Never print its account file.
 - A version bound that breaks Stackage can be put right by a revision of the `.cabal` file on Hackage, without a
-  release. A revision cannot be undone: ask first.
+  release.
+  A revision is a release: it needs the maintainer's approval.
 - `scripts/stackage_check.py` looks at the packages named on its command line, or, with none, at those in its
   `PACKAGES` list: add a package to the list when it first goes to Hackage.
 - While release tests run in a checkout, start no other `stack build` there: Stack can replace a library that the run

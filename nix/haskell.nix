@@ -121,7 +121,7 @@ in
   libraries = lib.mapAttrs (name: _: hs.${name}) (removeAttrs packages programNames);
   # The store that is released is the one that is tested. haskoin-indexer and
   # haskoin-wallet are not among the checks, as they hold back no change of the
-  # others (AGENTS.md): building one of them runs its tests.
+  # others (merge-feature skill): building one of them runs its tests.
   checks = lib.mapAttrs (name: _: tested hs name) (removeAttrs packages [ "haskoin-indexer" "haskoin-wallet" ])
     // { inherit (releasedPrograms) haskoin-store; };
   devShells = lib.mapAttrs (name: _: shellOf name) packages;

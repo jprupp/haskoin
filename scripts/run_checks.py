@@ -37,7 +37,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-# They follow other repositories and hold back no change (AGENTS.md).
+# They follow other repositories and hold back no change (merge-feature skill).
 APART = {"haskoin-indexer", "haskoin-wallet"}
 BUILD_FOLDER = re.compile(r"^\?\? (.*/)?(\.stack-work[^/]*|dist-[^/]*|__pycache__)/$")
 
@@ -97,7 +97,7 @@ def state(top, ref="HEAD"):
         if meta.startswith("160000"):
             name = path.removeprefix("repos/")
             lines.append(f"{path} {tree(top / path, meta.split()[2])}" if name not in APART else path)
-        elif not re.fullmatch(r"[^/]+\.md|\.agents/.*|\.claude/.*", path):
+        elif not re.fullmatch(r"[^/]+\.md|\.agents/.*|\.claude/.*|\.grok/.*", path):
             lines.append(line)
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
 

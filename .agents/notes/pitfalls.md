@@ -1,5 +1,11 @@
 # Traps
 
+## Git
+
+- `git submodule deinit` and `git clean` destroy unpushed branches and worktrees as `git submodule update` can.
+- `git commit-tree` ignores the signing setting: give it `-S`.
+- `GHCRTS` set in the environment breaks hpack.
+
 ## sediment
 
 - Nothing runs the checks of its C code for you, neither `haskell-dev test` nor the flake. After a change under
