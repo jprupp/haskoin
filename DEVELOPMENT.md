@@ -93,13 +93,16 @@ In the root of the checkout:
 # The line break first matters: GHCup leaves ~/.bashrc without one at its end.
 printf '\n%s\n' "export PATH=\"$PWD/repos/tools:\$PATH\"" >> ~/.bashrc
 export PATH="$PWD/repos/tools:$PATH"
-nix profile add --inputs-from . nixpkgs#ormolu nixpkgs#hpack nixpkgs#wrk
+nix profile add --inputs-from . nixpkgs#ormolu nixpkgs#hpack
+nix profile add --inputs-from . nixpkgs#wrk       # only to run benchmarks
 ```
 
 `haskell-dev` and `haskell-format` are [jprupp/tools](repos/tools/README.md), which is in `repos/tools`.
 `ormolu` and `hpack` come from the nixpkgs that the flake pins: another version formats code, or writes `.cabal`
-files, differently. `wrk` is for the benchmarks of a release. A program started without a terminal, such as a
-service that runs agents, does not read `~/.bashrc`: give it the same `PATH`, and a `LANG` that is UTF-8.
+files, differently. `wrk` is not needed for everyday work: it loads the web API in benchmarks.
+
+A program started without a terminal, such as a service that runs agents, does not read `~/.bashrc`: give it the
+same `PATH`, and a `LANG` that is UTF-8.
 
 The flake names the project's binary cache, which saves compiling. A flake's caches are trusted. Nix takes them
 only from a user that it trusts, so give the cache to the whole computer:

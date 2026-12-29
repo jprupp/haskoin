@@ -130,7 +130,11 @@ for program in skopeo qemu-system-x86_64 qemu-img genisoimage; do
   need "$program" "$packages"
 done
 check "/dev/kvm" "switch virtualisation on; be in the group kvm" test -r /dev/kvm -a -w /dev/kvm
-need wrk "for the benchmarks: nix profile add --inputs-from $top nixpkgs#wrk"
+if have wrk; then
+  ok "wrk"
+else
+  note "no wrk, needed only to run benchmarks: nix profile add --inputs-from $top nixpkgs#wrk"
+fi
 
 section "Signing and GitHub: only the maintainer can give access"
 for key in user.name user.email user.signingkey; do
