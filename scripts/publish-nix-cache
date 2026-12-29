@@ -36,9 +36,10 @@
 #                    exits 0: Nix then builds (fallback = true).
 #
 # What is published (x86-64 Linux only): haskoin-store (-O2, the default
-# package), bitcoind and bitcoin-cash-node; the libraries of the store's
-# development shell (devShells.x86_64-linux.haskoin-store.inputDerivation),
-# which has every other package of the project; the files that Nix
+# package), haskoin-indexer, haskoin-wallet, bitcoind and bitcoin-cash-node;
+# the libraries of the store's development shell
+# (devShells.x86_64-linux.haskoin-store.inputDerivation), which has every
+# other library of the project but haskoin-indexer; the files that Nix
 # builds to read the flake (the cabal2nix outputs, imports from
 # derivations); and what the builds used that this machine's store holds,
 # among them the libraries at -O2. Paths that cache.nixos.org serves are
@@ -135,7 +136,7 @@ flake="git+file://$repo?rev=$commit&submodules=1"
 if $nodes; then
   attrs=(bitcoind bitcoin-cash-node)
 else
-  attrs=(haskoin-store bitcoind bitcoin-cash-node)
+  attrs=(haskoin-store haskoin-indexer haskoin-wallet bitcoind bitcoin-cash-node)
 fi
 installables=()
 for attr in "${attrs[@]}"; do

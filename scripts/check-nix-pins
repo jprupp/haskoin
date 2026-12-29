@@ -16,15 +16,18 @@ release of NixOS. It checks, or for others' packages reports:
      the hash of the .cabal that stack.yaml.lock records, if both build the
      same version;
   4. the version of each program of the tests that the flake builds (the
-     nodes of nix/nodes, Valkey of nixpkgs) with the release that the tests
-     of haskoin-store expect of it (`release` of its
-     test/Haskoin/Store/Services.hs);
+     nodes of nix/nodes, Valkey of nixpkgs) with the one of the commit of this
+     flake that the tests of a package name, for those that run without Nix
+     (a file of its test/ or integration/ that has the address of this
+     flake, and the commit);
   5. the SHA-256 of each node's release archive in haskoin-store's
      native/versions (written by nix/store/native.nix, for
      scripts/install-native --store) with the line of that archive in the
      release's SHA256SUMS, downloaded. The list's signature is not checked
      here: take the hashes from a list whose signature you checked when a pin
-     changes.
+     changes;
+  6. the commit of nixpkgs that testbed gets programs from, and its hash, with
+     those of flake.lock: testbed moves when the flake does.
 
 It needs stack and nix on the PATH, the network the first time Nix
 reads nixpkgs, and the network for the lists of 5. It exits 0 when all
@@ -44,6 +47,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 STORE = "repos/haskoin-store"
+FETCH = "repos/testbed/src/Testbed/Internal/Fetch.hs"
 
 
 def cannot(message):
@@ -102,6 +106,41 @@ def nixpkgs_versions(rev, nar_hash, names):
     return json.loads(out.stdout)
 
 
+def program_versions(flake):
+    """The version of each program of the tests that a flake of ours builds."""
+    names = " ".join(f'"{p}"' for p in ["bitcoind", "bitcoin-cash-node", "valkey"])
+    out = subprocess.run(
+        ["nix", "eval", "--json", f"{flake}#packages.x86_64-linux",
+         "--apply", "ps: builtins.listToAttrs (map (name: { inherit name; value = ps.${name}.version; }) "
+                    f"[ {names} ])"],
+        capture_output=True, text=True,
+    )
+    if out.returncode != 0:
+        cannot(f"nix eval of the programs of {flake} failed:\n{out.stderr}")
+    return json.loads(out.stdout)
+
+
+def commits_of_tests():
+    """The files of the tests that name a commit of this flake, by commit."""
+    commits = {}
+    for folder in ["test", "integration"]:
+        for file in sorted(REPO.glob(f"repos/*/{folder}/**/*.hs")):
+            text = file.read_text()
+            if not re.search(r"github[.:](com/)?jprupp/haskoin[/?]", text):
+                continue
+            for commit in re.findall(r"\b[0-9a-f]{40}\b", text):
+                commits.setdefault(commit, set()).add(str(file.relative_to(REPO)))
+    return commits
+
+
+def testbed_nixpkgs(source):
+    """The commit of nixpkgs that testbed's code names, and the hash beside it."""
+    found = re.findall(r'"([0-9a-f]{40})\.tar\.gz.*?(sha256-[A-Za-z0-9+/]{43}=)', source, re.S)
+    if len(found) != 1:
+        cannot(f"{FETCH} names {len(found)} commits of nixpkgs with a hash, not one")
+    return found[0]
+
+
 def main():
     for tool in ["stack", "nix"]:
         if shutil.which(tool) is None:
@@ -143,24 +182,13 @@ def main():
             problems.append(f"{name}: revision {revision} of nix/hackage.nix is .cabal {digest}, "
                             f"stack.yaml.lock records {locked}")
 
-    # 4. the programs of the tests, against the releases that the tests expect
-    services = read(f"{STORE}/test/Haskoin/Store/Services.hs")
-    expected = dict(re.findall(r'(\w+Program) -> "([^"]+)"', services))
-    programs = {"bitcoind": "BitcoindProgram", "bitcoin-cash-node": "BchnProgram", "valkey": "ValkeyProgram"}
-    out = subprocess.run(
-        ["nix", "eval", "--json", f"git+file://{REPO}?submodules=1#packages.x86_64-linux",
-         "--apply", "ps: builtins.mapAttrs (_: n: ps.${n}.version) "
-                    "{ bitcoind = \"bitcoind\"; bitcoin-cash-node = \"bitcoin-cash-node\"; valkey = \"valkey\"; }"],
-        capture_output=True, text=True,
-    )
-    if out.returncode != 0:
-        cannot("nix eval of the flake's programs failed:\n" + out.stderr)
-    versions = json.loads(out.stdout)
-    for attribute, constructor in programs.items():
-        version = versions.get(attribute)
-        if version != expected.get(constructor):
-            wanted = expected.get(constructor)
-            problems.append(f"{attribute}: the flake builds {version}, Services.hs expects {wanted}")
+    # 4. the programs of the tests, against those of the commit that the tests name
+    here = program_versions(f"git+file://{REPO}?submodules=1")
+    for commit, files in commits_of_tests().items():
+        for program, version in program_versions(f"github:jprupp/haskoin/{commit}").items():
+            if version != here[program]:
+                problems.append(f"{program}: the flake builds {here[program]}, and {version} at {commit[:8]}, "
+                                f"which these name: {', '.join(sorted(files))}")
 
     # 5. the archives of the nodes for scripts/install-native, against the releases' SHA256SUMS
     archives = {}
@@ -179,6 +207,12 @@ def main():
         if theirs != [a["sha256"]]:
             problems.append(f"native/versions: {chain} {a['version']}: {a['archive']} is {a['sha256']}, "
                             f"its release's SHA256SUMS has {theirs or 'no line for it'}")
+
+    # 6. the nixpkgs of testbed, against the flake's
+    commit, digest = testbed_nixpkgs(read(FETCH))
+    if (commit, digest) != (nixpkgs["rev"], nixpkgs["narHash"]):
+        problems.append(f"{FETCH}: nixpkgs is {commit} {digest}, "
+                        f"flake.lock has {nixpkgs['rev']} {nixpkgs['narHash']}")
 
     for note in notes:
         print(f"note: {note}")

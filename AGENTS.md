@@ -5,8 +5,7 @@ of its own only for facts about its own code; where the two differ, the
 package's file wins. haskoin-indexer and haskoin-wallet keep complete files of
 their own.
 
-Private notes are in AGENTS.local.md beside this file, which is not in git.
-Where there is one, read it first: @AGENTS.local.md
+Add no `CLAUDE.md` or `CLAUDE.local.md` here: a tool that finds one may not read this file.
 
 ## The project
 
@@ -17,7 +16,8 @@ maintains all of them.
 - This repository has the only `stack.yaml` and the only flake, which build every
   package from `repos/`. A package has neither, nor any other Nix file.
   haskoin-indexer and haskoin-wallet are the exception: they keep their
-  upstream's files.
+  upstream's files. The flake here builds them too, against the packages in
+  `repos/`, but the `stack.yaml` does not.
 - No repository has CI on GitHub. Every check and test runs on the maintainer's
   computer, in containers and virtual machines where it needs them.
 - Issues and pull requests are open in every package's repository.
@@ -26,6 +26,9 @@ maintains all of them.
   with our commits on top. To take the upstream's, reset master to it and apply
   our commits again.
 - rocksdb-haskell and rocksdb-query are archived: do not use them.
+- [.agents/notes](.agents/notes/README.md) holds reference for agents: facts about the work, what the maintainer
+  has settled, and the traps. Read its index first. Read its design file before you propose a change of design,
+  or remove or bring back a feature.
 
 ## Changes and releases
 
@@ -34,6 +37,11 @@ maintains all of them.
   receives only finished, squashed features.
 - Keep master free of noise: one commit for each feature in each repository, with
   no fixups or work in progress. On a feature branch, commit as often as you like.
+- Every commit and tag is signed, as the maintainer's git is set up to do. Never
+  turn signing off or pass `--no-gpg-sign`; only a test's throwaway repository
+  may. `git commit-tree` ignores the setting: give it `-S`. If signing fails,
+  stop and say so. Nothing unsigned is pushed or released. The upstreams of
+  haskoin-indexer and haskoin-wallet do not sign, so there only our commits are.
 - The project changes in one step. A feature has one branch name, in this
   repository and in each package that it touches; the submodules that it does not
   touch stay at the head of their master. Outside of this: haskoin-indexer and
@@ -65,6 +73,8 @@ maintains all of them.
 
 ## Build and test
 
+- A new computer: [DEVELOPMENT.md](DEVELOPMENT.md) says what to install and how to prove that it works, and
+  `scripts/check-dev-machine` says what a computer lacks.
 - Build: `haskell-dev build`. All tests: `haskell-dev test`. One spec:
   `haskell-dev test Psbt` (a word of the module name;
   `--match "/Haskoin.Block/merkle trees/"` narrows it). Documentation:
@@ -122,6 +132,9 @@ says why.
 
 ## What to test
 
+- Regtest and testnet only, with extended public keys that are not sensitive.
+  Speed measurements may also run on mainnet, with such keys. No test or
+  measurement uses the key or the requests of a real wallet or user.
 - Our own code, not the documented behaviour of a dependency. Undocumented
   behaviour that our code cannot avoid is worth a test that says so.
 - Nothing internal to the compiler, the runtime or the system: no live heap,
@@ -129,8 +142,11 @@ says why.
   own code asks for is fine.
 - A few random cases, and each edge written out as an example. One network,
   unless the code differs by network; one node, unless the nodes differ.
-- A program that a test needs comes from the flake, through testbed, never
-  from the machine. If it cannot be had the test fails; it does not skip.
+- A program that a test needs comes from testbed, which takes it from the flake.
+  Where the version matters it has a variable of its own (`inVariable`), so that
+  testbed never takes the machine's.
+- A test whose program cannot be had is pending, for a user. A check of ours
+  sets `TESTBED_NO_SKIP=1`, as `haskell-dev` and the flake do: there it fails.
 - Use a Unix socket where a program offers one. Add no relay where it does not.
 - Before a release, every package runs `haskell-dev test` and `haskell-dev docs` by
   itself, and haskoin-store its long tests: the packages, the pod and every
@@ -169,3 +185,15 @@ longer line that a change adds. List them all with
 Multi-line scripts go in their own files, for example under `scripts/`, not
 inside another file. One that must stay embedded has one command per line, and a
 comment for each step that is not obvious.
+
+## Skills
+
+A skill is the method for one job, in the open [Agent Skills](https://agentskills.io) format: `SKILL.md` in a folder
+of `.agents/skills/`. An agent that does not find them there by itself reads the one whose description fits the job.
+
+- Write a skill for any agent and any computer: no name of a model, a vendor's tool, a private server or a path
+  of one machine. It may use this repository, its packages and public programs.
+- What a program can do goes into a script under `scripts/`, which a person can run without an agent.
+- A skill that only reads suits a subagent, where there are any. Its report then stays short.
+- A skill says what its report holds, never where it goes. That is for whoever asks: a page, a file, an issue, or
+  another skill that publishes. Without a word on it, the report is the reply. Nothing is made public unasked.

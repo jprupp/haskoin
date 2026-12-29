@@ -8,9 +8,8 @@
 #   store/        the pods, the native services and the NixOS module of
 #                 haskoin-store
 #
-# The programs that the tests run (`programs`) read nothing of repos/, but for
-# the files that tools/openapi-validator.nix names: the tests copy flake.nix,
-# flake.lock and nix/ alone when they have Nix fetch them in a container.
+# The tests of Stack and Cabal take the nodes from this flake too, through
+# testbed and Podman, at the commit that each package names in its tests.
 { self, nixpkgs, system, systems, pkgs }:
 let
   inherit (pkgs) lib;
@@ -19,8 +18,9 @@ let
   programs = {
     bitcoind = pkgs.callPackage ./nodes/bitcoind.nix { };
     bitcoin-cash-node = pkgs.callPackage ./nodes/bitcoin-cash-node.nix { };
-    openapi-validator = pkgs.callPackage ./tools/openapi-validator.nix { };
-    inherit (pkgs) valkey openssl curl coreutils;
+    openapi-validator = pkgs.callPackage
+      ../repos/haskoin-client/test/openapi-validator/package.nix { };
+    inherit (pkgs) valkey openssl curl;
   };
 
   haskell = import ./haskell.nix { inherit pkgs programs; };
@@ -31,7 +31,9 @@ let
   };
 in
 {
-  packages = haskell.libraries // programs // store.packages // { default = store.packages.haskoin-store; };
+  packages = haskell.libraries // haskell.programs // programs // store.packages // {
+    default = store.packages.haskoin-store;
+  };
   checks = haskell.checks // store.checks;
   inherit (haskell) devShells;
   inherit (store) lib;

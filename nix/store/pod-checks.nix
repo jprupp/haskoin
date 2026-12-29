@@ -148,8 +148,8 @@ in
         p = os.path.join(sys.argv[2], f["path"][len(prefix):])
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(data)
-    units = ign["systemd"]["units"]
-    assert units == [{"enabled": True, "name": "podman-auto-update.timer"}], units
+    units = ign.get("systemd", {}).get("units", [])
+    assert units == [], units  # no timer: the pods do not update themselves
     PY
     done
     if ! diff -r "$work/out" ${install-pod-stubs}/C-coreos/root; then
@@ -172,7 +172,8 @@ in
     assert lines[1] == "# combustion: network", lines[1]
     assert "set -eu" in lines
     assert "  zypper --non-interactive install podman passt" in lines
-    assert lines[-2] == "systemctl enable podman-auto-update.timer", lines[-2]
+    assert lines[-2] == "HASKOIN_EOF", lines[-2]
+    assert "podman-auto-update" not in text  # the pods do not update themselves
     assert lines[-1] == ""
     prefix = "/etc/containers/systemd/"
     i = 0

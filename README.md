@@ -33,7 +33,7 @@ Libraries they use:
 | [nqe](https://github.com/jprupp/nqe) | Concurrency library inspired by Erlang/OTP |
 | [murmur3](https://github.com/jprupp/murmur3) | The MurmurHash3 x86_32 algorithm |
 | [statsd-rupp](https://github.com/jprupp/statsd-rupp) | StatsD client |
-| [testbed](https://github.com/jprupp/testbed) | Podman containers for tests |
+| [testbed](https://github.com/jprupp/testbed) | Other programs for tests, from the PATH, Nix or Podman |
 | [tools](https://github.com/jprupp/tools) | Scripts shared by the packages: release, format, test |
 
 To use a library in your own project, take it from
@@ -65,8 +65,21 @@ Ubuntu. `stack --nix` takes them from Nix instead.
 In the folder of a package Stack finds this `stack.yaml` by itself. `stack build`
 without a name builds every package, also there, so name the one you want.
 
-haskoin-indexer and haskoin-wallet are not in this `stack.yaml`. They follow
-other repositories, and so they keep their own build files.
+haskoin-indexer and haskoin-wallet are not in this `stack.yaml`: they follow
+other repositories, and each has a `stack.yaml` of its own.
+
+## Install with Nix
+
+One flake has every program. Each command installs one of them, and needs no clone:
+
+```sh
+nix profile install 'git+https://github.com/jprupp/haskoin?submodules=1#haskoin-store'
+nix profile install 'git+https://github.com/jprupp/haskoin?submodules=1#haskoin-indexer'
+nix profile install 'git+https://github.com/jprupp/haskoin?submodules=1#haskoin-wallet'    # the program is hw
+```
+
+A `github:` reference does not work, as GitHub leaves the submodules out of its
+archives.
 
 ## Build with Nix
 
@@ -75,7 +88,7 @@ after the package. Always ask for the submodules with `?submodules=1`, as the
 packages are in them:
 
 ```sh
-nix build '.?submodules=1#haskoin-store'     # the programs of the store
+nix build '.?submodules=1#haskoin-store'     # the programs of the store, with its tests
 nix develop '.?submodules=1#haskoin-core'    # GHC with what haskoin-core and its tests need
 nix flake show '.?submodules=1'              # all that there is
 ```
@@ -84,11 +97,12 @@ This builds what is in the folders of `repos/`, edits included. A new file count
 from `git add` on. `haskell-dev`, of [tools](https://github.com/jprupp/tools), does
 the same from the folder of a package.
 
-Without a clone, the reference is
-`git+https://github.com/jprupp/haskoin?submodules=1#haskoin-store`. A `github:`
-reference does not work, as GitHub leaves the submodules out of its archives.
+`nix flake check '.?submodules=1'` runs the tests of every package but
+haskoin-indexer and haskoin-wallet. To test one of these two, build it.
 
 ## Change a package
+
+[DEVELOPMENT.md](DEVELOPMENT.md) says how to set up a computer for this.
 
 Work in its folder in `repos/`, on a branch of its own repository. A change of
 several packages is merged there from the leaves up, and this repository moves its
@@ -100,6 +114,15 @@ Versions that are written both in `nix/` and in a package must agree:
 cache of a commit, and says whether a commit installs from the published one without
 compiling. haskoin-store's
 [docs/nix.md](https://github.com/jprupp/haskoin-store/blob/master/docs/nix.md) says more.
+
+`scripts/run_checks.py` runs the checks that a merge or a release needs, side by side,
+and reports them as text, Markdown, HTML or JSON. `scripts/merge_feature.py` puts a
+branch that passed them on master, in every repository that it touches. Each explains
+itself with `--help`.
+
+[.agents/skills](.agents/skills) has instructions for these and other jobs, such as a
+review or a check of the documentation, in the open format that most coding agents
+read. They work with any agent, and a person can follow them too.
 
 ## Report a bug, ask for a feature or send a change
 

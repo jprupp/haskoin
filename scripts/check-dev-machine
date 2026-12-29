@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Say what this computer lacks to work on Haskoin, and how to get it. DEVELOPMENT.md says what each part is for.
+#
+#   scripts/check-dev-machine
+#
+# It changes nothing. It needs the network: it asks GitHub whether this computer may log in, and Nix which
+# ormolu the flake pins. It exits 0 when nothing is missing.
+set -uo pipefail
+
+top=$(cd "$(dirname "$0")/.." && pwd)
+missing=0
+notes=0
+
+section() { printf '\n%s\n' "$1"; }
+ok() { printf '  ok       %s\n' "$1"; }
+miss() {
+  printf '  MISSING  %s\n             %s\n' "$1" "$2"
+  missing=$((missing + 1))
+}
+note() {
+  printf '  note     %s\n' "$1"
+  notes=$((notes + 1))
+}
+have() { command -v "$1" > /dev/null 2>&1; }
+# need PROGRAM HOW: the program is on the PATH.
+need() { if have "$1"; then ok "$1"; else miss "$1" "$2"; fi; }
+# check NAME HOW COMMAND...: the command succeeds.
+check() {
+  local name=$1 how=$2
+  shift 2
+  if "$@" > /dev/null 2>&1; then ok "$name"; else miss "$name" "$how"; fi
+}
+
+section "The computer"
+os=$(. /etc/os-release && echo "$PRETTY_NAME")
+if [ "$(uname -s) $(uname -m)" = "Linux x86_64" ]; then
+  ok "$os on x86_64"
+else
+  note "$os on $(uname -m): only Linux on x86_64 is tested"
+fi
+memory=$(awk '/^MemTotal/ { printf "%d", $2 / 1000000 + 0.5 }' /proc/meminfo)
+cores=$(nproc)
+disk=$(df -Pk "$top" | awk 'NR == 2 { printf "%d", $4 / 1000000 }')
+if [ "$memory" -ge 16 ]; then ok "$memory GB of memory"; else note "$memory GB of memory: the checks want 16"; fi
+if [ "$cores" -ge 8 ]; then ok "$cores processors"; else note "$cores processors: it works, slowly"; fi
+if [ "$disk" -ge 100 ]; then
+  ok "$disk GB free for the checkout"
+else
+  note "$disk GB free: all builds and release tests together take about 100"
+fi
+
+section "System packages"
+packages="install the system packages of DEVELOPMENT.md"
+for program in git curl rsync flock unshare gcc g++ make perl xz pkg-config gpg ssh ssh-keygen; do
+  need "$program" "$packages"
+done
+check "Python 3.11 or later" "$packages" python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+check "libsecp256k1 0.4 or later" "$packages" pkg-config --exists 'libsecp256k1 >= 0.4.0'
+check "zlib" "$packages" pkg-config --exists zlib
+if have gcc; then
+  check "the headers of GMP" "$packages" sh -c 'echo "#include <gmp.h>" | gcc -E -x c -'
+  check "the sanitizers of the C compiler" "$packages" \
+    sh -c 'echo "int main(void) { return 0; }" | gcc -fsanitize=address,undefined -x c - -o /dev/null'
+fi
+
+section "Stack"
+need ghcup "install GHCup: DEVELOPMENT.md, Haskell"
+need stack "install GHCup: DEVELOPMENT.md, Haskell"
+hook=${STACK_ROOT:-$HOME/.stack}/hooks/ghc-install.sh
+check "GHCup's hook for Stack" "no $hook: DEVELOPMENT.md, Haskell" test -x "$hook"
+
+section "Nix"
+need nix "$packages"
+if have nix; then
+  features=$(nix config show experimental-features 2> /dev/null)
+  if [[ $features == *flakes* && $features == *nix-command* ]]; then
+    ok "flakes"
+  else
+    miss "flakes" "add 'experimental-features = nix-command flakes' to /etc/nix/nix.conf"
+  fi
+  check "the Nix daemon" "start nix-daemon; on Ubuntu, be in the group nix-users" nix store info
+  # The tests are built by Nix. Where its programs cannot read the system's locales, they know only ASCII.
+  if [ "$(nix shell --inputs-from "$top" nixpkgs#glibc.bin -c locale charmap 2> /dev/null)" = UTF-8 ]; then
+    ok "Nix programs read and print UTF-8"
+  else
+    miss "UTF-8 in Nix programs" "set LANG to a UTF-8 locale; on Fedora, install glibc-all-langpacks too"
+  fi
+fi
+
+section "The code and its tools"
+absent=$(git -C "$top" submodule status 2> /dev/null | awk '/^-/ { print $2 }' | tr '\n' ' ')
+if [ -z "$absent" ]; then
+  ok "every package is in repos/"
+else
+  miss "packages" "git submodule update --init $absent"
+fi
+for program in haskell-dev haskell-format; do
+  need "$program" "put $top/repos/tools on the PATH"
+done
+add="nix profile add --inputs-from $top nixpkgs#ormolu nixpkgs#hpack"
+# The .cabal files name the hpack that wrote them: another one writes them differently.
+hpack_wanted=$(sed -n 's/.*hpack version \([0-9.]*[0-9]\).*/\1/p' "$top"/repos/*/*.cabal 2> /dev/null |
+  sort -V | tail -n 1)
+ormolu_wanted=$(nix eval --raw --inputs-from "$top" nixpkgs#ormolu.version 2> /dev/null)
+# version PROGRAM WANTED FOUND
+version() {
+  if ! have "$1"; then
+    miss "$1${2:+ $2}" "$add"
+  elif [ -n "$2" ] && [ "$2" != "$3" ]; then
+    miss "$1 $2" "found $3; $add"
+  else
+    ok "$1 $3"
+  fi
+}
+version ormolu "$ormolu_wanted" "$(ormolu --version 2> /dev/null | awk 'NR == 1 { print $2 }')"
+version hpack "$hpack_wanted" "$(hpack --numeric-version 2> /dev/null)"
+
+section "Containers and virtual machines"
+need podman "$packages"
+if have podman; then
+  check "rootless Podman" "run 'podman info' and fix what it says" podman info
+fi
+# Only the C checks of haskoin-indexer need these, so a computer without them lacks nothing for the rest.
+if unshare --user --map-current-user --pid --fork --mount-proc true > /dev/null 2>&1; then
+  ok "unprivileged user namespaces"
+else
+  note "no unprivileged user namespaces: the C checks of haskoin-indexer need them (DEVELOPMENT.md, Ubuntu)"
+fi
+for program in skopeo qemu-system-x86_64 qemu-img genisoimage; do
+  need "$program" "$packages"
+done
+check "/dev/kvm" "switch virtualisation on; be in the group kvm" test -r /dev/kvm -a -w /dev/kvm
+need wrk "for the benchmarks: nix profile add --inputs-from $top nixpkgs#wrk"
+
+section "Signing and GitHub: only the maintainer can give access"
+for key in user.name user.email user.signingkey; do
+  check "git $key" "DEVELOPMENT.md, Signing and GitHub" git config --global "$key"
+done
+for key in commit.gpgsign tag.gpgsign; do
+  check "git $key" "git config --global $key true" \
+    test "$(git config --global --type=bool "$key" 2> /dev/null)" = true
+done
+signing_key=$(git config --global user.signingkey)
+if [ -n "$signing_key" ] && [ "$(git config --global gpg.format || echo openpgp)" = openpgp ]; then
+  if ! gpg --list-secret-keys "$signing_key" > /dev/null 2>&1; then
+    miss "the secret key to sign with" "DEVELOPMENT.md, Signing and GitHub"
+  elif echo | gpg --batch --pinentry-mode error -u "$signing_key" --detach-sign -o /dev/null --yes 2> /dev/null; then
+    ok "signing"
+  else
+    note "signing asks for a passphrase now: sign something by hand before work that cannot answer"
+  fi
+fi
+answer=$(ssh -T -o BatchMode=yes -o ConnectTimeout=20 git@github.com 2>&1)
+if [[ $answer == *"successfully authenticated"* ]]; then
+  ok "SSH login to GitHub"
+else
+  miss "SSH login to GitHub" "run 'ssh -T git@github.com' and see DEVELOPMENT.md, Signing and GitHub"
+fi
+rewrite='git config --global url.git@github.com:jprupp/.pushInsteadOf https://github.com/jprupp/'
+for repo in . repos/haskoin-core; do
+  url=$(git -C "$top/$repo" remote get-url --push origin 2> /dev/null)
+  if [[ $url == git@github.com:* || $url == ssh://* ]]; then
+    ok "$repo pushes over SSH"
+  else
+    miss "$repo pushes over SSH" "$rewrite"
+  fi
+done
+
+printf '\n%s missing, %s notes\n' "$missing" "$notes"
+[ "$missing" -eq 0 ]

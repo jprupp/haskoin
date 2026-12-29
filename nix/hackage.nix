@@ -35,4 +35,15 @@ in
   # rebuilt because network is: three tests of TLS 1.3 session resumption
   # (PSK, 0-RTT) failed in one of two runs, randomised
   tls = hl.dontCheck prev.tls;
+  # haskoin-wallet needs 0.9.12: nixpkgs has 0.9.11
+  qrcode-core = hackage "qrcode-core" "0.9.12"
+    "sha256-ns7JOySaWet++x5XpjxUGhIli1YuooJrq7zrLYlKJsY=";
+  # with the SQLite that it carries, as Stack builds it, in place of that of
+  # nixpkgs: another version plans the queries of haskoin-wallet in other ways
+  persistent-sqlite = hl.overrideCabal {
+    configureFlags = [ "-f-systemlib" ];
+    librarySystemDepends = [ ];
+  } prev.persistent-sqlite;
+  # its tests want the MySQL binding, which nixpkgs marks as broken
+  esqueleto = hl.dontCheck prev.esqueleto;
 }

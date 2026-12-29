@@ -34,7 +34,8 @@ let
       homepage = "https://github.com/jprupp/haskoin-store";
     };
   });
-  haskoin-store = withMeta "Bitcoin and Bitcoin Cash block and address index with an HTTP API" haskell.store;
+  haskoin-store = withMeta "Bitcoin and Bitcoin Cash block and address index with an HTTP API"
+    haskell.programs.haskoin-store;
   haskoin-store-O1 = withMeta "haskoin-store at nixpkgs' -O1, for a change tried out" haskell.storeQuick;
 
   settings = pkgs.callPackage ./settings.nix { };

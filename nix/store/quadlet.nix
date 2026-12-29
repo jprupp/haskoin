@@ -34,14 +34,14 @@
 # one for each network. It writes the files of quadlet/NET/ where
 # scripts/install-pod puts them in system mode on Podman 6, the Podman of
 # CoreOS's stable stream (6.2.0 in 45.20261118.3.1, read on 17 Dec 2026),
-# with the pod on Podman's bridge as the script writes it, and turns on
-# podman-auto-update.timer. The check coreos-butane compares them with the
-# script's own files.
+# with the pod on Podman's bridge as the script writes it. The check
+# coreos-butane compares them with the script's own files.
 #
 # microos/haskoin-NET.combustion: the same for openSUSE MicroOS, as a script
 # for Combustion, its first-boot tool (docs/installing.md). It installs
-# Podman if the image has none and writes the same files, and turns on the
-# same timer. The check microos-combustion compares them with the same files.
+# Podman if the image has none and writes the same files. The check
+# microos-combustion compares them with the same files. Neither turns on
+# podman-auto-update.timer: the owner decides when the pod changes.
 { lib, runCommand, settings }:
 
 let
@@ -388,12 +388,7 @@ let
       ${"  "}    mode: 0644
       ${"  "}    contents:
       ${"  "}      inline: |
-    '' + indent (if lib.hasSuffix ".pod" f then systemPod text else text)) fs) + ''
-      systemd:
-        units:
-          - name: podman-auto-update.timer
-            enabled: true
-    '';
+    '' + indent (if lib.hasSuffix ".pod" f then systemPod text else text)) fs);
 
   butane = lib.mapAttrs' (net: fs: lib.nameValuePair "haskoin-${net}.bu" (butaneOf net fs)) files;
 
@@ -407,9 +402,9 @@ let
       # Written by scripts/generate-quadlet from packaging/networks: do not edit.
       # haskoin-store's pod for ${title settings.networks.${net}}, on openSUSE MicroOS
       # (docs/installing.md): the Quadlet files that scripts/install-pod writes
-      # in system mode, and Podman's daily update of the image. Save it as
-      # combustion/script on a drive labelled combustion, or give it to the
-      # virtual machine by fw_cfg (Combustion's documentation).
+      # in system mode. Save it as combustion/script on a drive labelled
+      # combustion, or give it to the virtual machine by fw_cfg (Combustion's
+      # documentation).
       # The pod starts at the first boot. Users, SSH keys, disks and update
       # hours are yours to add. The script can take over later (--rpc-user,
       # --outside, --remove): it keeps these files, or replaces them where
@@ -423,9 +418,7 @@ let
       cat > /etc/containers/systemd/${name}/${f} << 'HASKOIN_EOF'
     '' + (if lib.hasSuffix ".pod" f then systemPod text else text) + ''
       HASKOIN_EOF
-    '') fs) + ''
-      systemctl enable podman-auto-update.timer
-    '';
+    '') fs);
 
   combustion = lib.mapAttrs' (net: fs: lib.nameValuePair "haskoin-${net}.combustion" (combustionOf net fs)) files;
 

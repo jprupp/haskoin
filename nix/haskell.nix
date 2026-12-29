@@ -10,7 +10,9 @@
 #   libraries     each library, by the name of the package
 #   checks        each package built with its tests, which that build runs
 #   devShells     the shell of each package: what `haskell-dev` runs Cabal in
-#   store         the programs of haskoin-store as they are released
+#   programs      the programs of haskoin-store, haskoin-indexer and
+#                 haskoin-wallet as they are released, each built with its
+#                 tests
 #   storeQuick    the same at nixpkgs' -O1: a fraction of the time to build,
 #                 for a change tried out
 { pkgs, programs }:
@@ -19,7 +21,11 @@ let
   inherit (lib) fileset;
   hl = pkgs.haskell.lib.compose;
 
-  packages = import ./packages.nix { inherit pkgs programs; };
+  packages = import ./packages.nix {
+    inherit pkgs;
+    # The tests of haskoin-wallet run our store
+    programs = programs // { inherit (ourPrograms) haskoin-store; };
+  };
   hackage = import ./hackage.nix { inherit hl; };
 
   defaults = {
@@ -47,6 +53,10 @@ let
       fileset = fileset.unions ([ packageFile (root + "/LICENSE") ] ++ map (file: root + "/${file}") files);
     };
 
+  # A test that lacks its program is skipped by default. Here every program is
+  # given, so a skipped one would hide a mistake.
+  noSkip = { TESTBED_NO_SKIP = "1"; };
+
   exports = env: lib.concatStrings
     (lib.mapAttrsToList (name: value: "export ${name}=${lib.escapeShellArg value}\n") env);
 
@@ -65,7 +75,7 @@ let
       package = defaults // packages.${name};
       base = set.callCabal2nix name (sourceOf name (package.library ++ package.tests)) package.cabalArgs;
       withEnv = hl.overrideCabal (old: {
-        preCheck = (old.preCheck or "") + exports (package.testEnv // package.checkEnv);
+        preCheck = (old.preCheck or "") + exports (noSkip // package.testEnv // package.checkEnv);
       }) base;
     in
     hl.overrideCabal package.check withEnv;
@@ -99,17 +109,22 @@ let
   shellOf = name: hs.shellFor {
     packages = _: [ (tested hs name) ];
     nativeBuildInputs = [ pkgs.cabal-install pkgs.hpack ];
-    shellHook = exports ((packages.${name}.testEnv or { }) // { CABAL_CONFIG = "${cabalConfig}"; });
+    shellHook = exports (noSkip // (packages.${name}.testEnv or { }) // { CABAL_CONFIG = "${cabalConfig}"; });
   };
 
-  store = optimise (flagsOf "haskoin-store") (tested released "haskoin-store");
+  programNames = lib.attrNames (lib.filterAttrs (_: package: package.program or false) packages);
+  releasedPrograms = lib.genAttrs programNames (name: optimise (flagsOf name) (tested released name));
+  # the programs alone, without the library and with no reference to GHC
+  ourPrograms = lib.mapAttrs (_: hl.justStaticExecutables) releasedPrograms;
 in
 {
-  libraries = lib.mapAttrs (name: _: hs.${name}) (removeAttrs packages [ "haskoin-store" ]);
-  # the store that is released is the one that is tested
-  checks = lib.mapAttrs (name: _: tested hs name) packages // { haskoin-store = store; };
+  libraries = lib.mapAttrs (name: _: hs.${name}) (removeAttrs packages programNames);
+  # The store that is released is the one that is tested. haskoin-indexer and
+  # haskoin-wallet are not among the checks, as they hold back no change of the
+  # others (AGENTS.md): building one of them runs its tests.
+  checks = lib.mapAttrs (name: _: tested hs name) (removeAttrs packages [ "haskoin-indexer" "haskoin-wallet" ])
+    // { inherit (releasedPrograms) haskoin-store; };
   devShells = lib.mapAttrs (name: _: shellOf name) packages;
-  # the programs alone, without the library and with no reference to GHC
-  store = hl.justStaticExecutables store;
+  programs = ourPrograms;
   storeQuick = hl.justStaticExecutables (tested hs "haskoin-store");
 }

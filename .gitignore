@@ -1,3 +1,5 @@
 # Build folders
 .stack-work*/
 result*
+# Python
+__pycache__/
