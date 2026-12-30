@@ -60,7 +60,8 @@ stack install haskoin-store     # copy its programs to ~/.local/bin
 
 The C libraries that the packages need are `libsecp256k1` and `zlib`, with
 `pkg-config`: `libsecp256k1-dev`, `zlib1g-dev` and `pkg-config` on Debian and
-Ubuntu. `stack --nix` takes them from Nix instead.
+Ubuntu. `stack --nix` takes them and the test programs from this flake instead
+(`nix/stack-shell.nix`).
 
 In the folder of a package Stack finds this `stack.yaml` by itself. `stack build`
 without a name builds every package, also there, so name the one you want.

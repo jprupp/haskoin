@@ -38,13 +38,6 @@ ghc-options:
   haskoin-store: -fspecialise-aggressively -fexpose-all-unfoldings
   nqe: -fspecialise-aggressively -fexpose-all-unfoldings
 
-# The libraries that `stack --nix` takes from nixpkgs
+# The libraries and test programs that `stack --nix` takes from this flake
 nix:
-  packages:
-    - cacert
-    - curl
-    - openssl
-    - perl
-    - pkg-config
-    - secp256k1
-    - zlib
+  shell-file: nix/stack-shell.nix
