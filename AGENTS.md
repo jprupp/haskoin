@@ -1,7 +1,8 @@
 # Haskoin
 
 Bitcoin and Bitcoin Cash software in Haskell: libraries and servers, each in its own repository and a submodule
-under `repos/`. This repository has the only `stack.yaml` and the only flake, which build them all.
+under `repos/`. This repository's flake builds them all, and its `stack.yaml` all but haskoin-indexer and
+haskoin-wallet, which have their own, pinning unreleased libraries by commit. haskoin-indexer has its own flake too.
 
 ## Rules
 

@@ -7,13 +7,13 @@ description: Merge a finished feature branch of Haskoin onto master, squashed an
 ## Rules
 
 - Squash each feature into one commit per repository.
-- Sign every commit. If signing fails, stop and say so.
 - Merge to master only when every package passes its tests.
 
 haskoin-indexer and haskoin-wallet do not hold back the others, and are merged apart: run their tests, squash onto
 their master, sign and push, before the merge here names their commit. `scripts/merge_feature.py` does the rest, and
-its head says what it guarantees. Do not squash, move submodules or push master by hand. Pushing needs write access: without
-it, open a pull request as `CONTRIBUTING.md` says.
+its head says what it guarantees. Do not squash, move submodules or push master by hand. Commits are
+signed, as the [feature](../feature/SKILL.md) skill says. Pushing needs write access: without it, open a pull request
+as `CONTRIBUTING.md` says.
 
 1. **Commit everything** on the branch: first in each package touched, then here with their new commits
    (`git add repos/NAME`). The branch has the same name everywhere.

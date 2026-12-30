@@ -53,7 +53,7 @@ printf '\n%s\n' 'export PATH="$HOME/.nix-profile/bin:$PATH"' >> ~/.bashrc
 Log out and in again, so that the groups count.
 
 Ubuntu also restricts unprivileged user namespaces. The checks of the C code of haskoin-indexer
-(`cbits/check/run.sh`) need them. This allows them, to every program on the computer:
+(`repos/haskoin-indexer/cbits/check/run.sh`) need them. This allows them, to every program on the computer:
 
 ```sh
 echo 'kernel.apparmor_restrict_unprivileged_userns = 0' | sudo tee /etc/sysctl.d/60-userns.conf

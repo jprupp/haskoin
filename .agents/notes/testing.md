@@ -5,9 +5,9 @@
 - The total line of `haskell-dev test` does not count a test process that crashed: it can say "0 failures" while the
   run fails. Read the exit code, and what is printed above the total.
 - Use `set -o pipefail` in a command that gates: `| tail` hides a failure.
-- `haskell-dev` starts the test program in your own environment, not the flake's shell, and sets
-  `TESTBED_NO_SKIP=1`. Without Podman, testbed's container tests then fail: run them with `TESTBED_NO_SKIP=` to have
-  them pending.
+- `haskell-dev` runs tests in your environment. It defaults to `TESTBED_NO_SKIP=1`, as most flake checks do,
+  so missing programs fail. For a partial local testbed run without Podman, use `TESTBED_NO_SKIP= haskell-dev test`
+  and check which tests were pending.
 - haskoin-indexer's specs that need a node are pending, not failed, when none can be had, unless `CI=true`. Those
   that run the built `haskoin-indexer` are pending when it is not beside the test program. Read the pending count.
 
@@ -50,12 +50,11 @@ alone. The cause is not known: a lost event, or a backstop too short.
 
 ## Networks and programs
 
-- Tests run on regtest and testnet. Speed measurements may also run on mainnet, with keys that are not sensitive.
+- Tests run on regtest and testnet, with generated keys or published vectors. Speed measurements may also run on
+  mainnet, with keys that are not sensitive.
 - A network or a node is one where the code does not differ between them.
 - A program that a test needs comes from testbed, which takes it from the flake. Where the version matters it has a
   variable of its own (`inVariable`), so that testbed never takes the machine's.
-- A test whose program cannot be had is pending, for a user. A check of ours sets `TESTBED_NO_SKIP=1`, as
-  `haskell-dev` and the flake do: there it fails.
 - Programs are reached through Unix sockets where they offer one.
 - What our code assumes about a node or about Redis has a test against the real program.
 - Undocumented behaviour of a dependency that our code cannot avoid gets a test that says so.

@@ -18,4 +18,4 @@ Report:
 - the likely cause, and how sure you are;
 - which it is: a fault in the product, a fault in the test, something the computer lacks, or load.
 
-Suggest a fix in one line at most.
+Suggest a fix.

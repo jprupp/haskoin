@@ -14,7 +14,6 @@ description: Write, run or debug the tests of a Haskoin package. Use before writ
 - All of a package: `haskell-dev test`, in the package. One spec: `haskell-dev test Psbt` (a word of the module name;
   `--match "/Haskoin.Block/merkle trees/"` narrows it).
 - Every package at once: `scripts/run_checks.py run merge` here.
-- Tests run on regtest and testnet, with generated keys or published vectors.
 
 ## The rest
 

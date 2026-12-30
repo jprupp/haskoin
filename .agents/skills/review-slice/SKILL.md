@@ -19,5 +19,4 @@ Look for, in this order:
 
 Do not ask for tests of what the suite covers already, nor of what another library promises. Skip style.
 
-Report one line for each finding: severity (high, medium, low), commit, file and line, what is wrong, and whether you
-confirmed it or find it plausible. End with the count. None is a fine answer.
+Give each finding's severity (high, medium, low), commit, file and line, what is wrong, and whether it is confirmed.

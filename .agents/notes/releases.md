@@ -4,11 +4,9 @@ The steps are in the `release` skill, the checks in the `release-check` and `rel
 
 ## Releasing
 
-- Hackage releases are made in batches, each version on the maintainer's word, with `haskell-release` of
-  jprupp/tools. Never print its account file.
+- Never print the Hackage account file of `haskell-release`.
 - A version bound that breaks Stackage can be put right by a revision of the `.cabal` file on Hackage, without a
-  release.
-  A revision is a release: it needs the maintainer's approval.
+  release. A revision needs the maintainer's approval as a release does.
 - `scripts/stackage_check.py` looks at the packages named on its command line, or, with none, at those in its
   `PACKAGES` list: add a package to the list when it first goes to Hackage.
 - While release tests run in a checkout, start no other `stack build` there: Stack can replace a library that the run
@@ -17,8 +15,9 @@ The steps are in the `release` skill, the checks in the `release-check` and `rel
 
 ## Upstream's own builds
 
-haskoin-indexer and haskoin-wallet build at their upstream from Hackage. The indexer's build stays broken there until
-warpy-server 0.2, haskoin-core 5, haskoin-client 1 and sediment 0.1 are on Hackage.
+haskoin-indexer and haskoin-wallet each have their own `stack.yaml`, which pins unreleased libraries by commit.
+A build of the indexer from Hackage alone stays broken until warpy-server 0.2, haskoin-core 5, haskoin-client 1 and
+sediment 0.1 are on Hackage.
 
 ## Bitcoin Cash: blocks every minute from 2027-05-15 12:00 UTC
 

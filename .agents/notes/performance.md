@@ -36,19 +36,18 @@ Paths below are in `repos/haskoin-store`.
 - A first build is limited by the drive with many cores and a fast NVMe, by the processor on a slow 4-core one.
 - In block import the largest part is the push on the layer, which sediment merges on one thread.
 
-## Tried, not worth it
+## Measured limits
 
 Do not try these again without a new reason.
 
-- First build: 2 MiB pages by `madvise` (the join got slower); more tasks than processors (more memory, no faster);
-  largest coin ranges first, or ranges of 2^20 transactions; `-A256m` in the address step; other orderings of
-  addresses (radix sort, first bits then rank, sorting pairs of key and place); keeping task memory for reuse
-  (`mallopt`); zstd levels -1, -5 and -30; btrfs compression off for the temporary files.
-- Block import: making the step file's bytes beside the push; reading the next block ahead during catch-up (may pay
-  with a slow drive or more cores); placing spent outputs on all cores.
-- API queries: larger pages or 256 kB chunks; a bigger hex table; an atomic counter for each item; `-I0.3`; one safe
-  C call for each id (use unsafe calls, and only for short work); `-O2 -fspecialise-aggressively
-  -fexpose-all-unfoldings`; the `-xn` and `-c` collectors.
+- First build: 2 MiB pages by `madvise` slowed the join. More tasks than processors raised memory without increasing
+  speed. Largest-first or 2^20-transaction ranges, `-A256m`, alternate address sorts, `mallopt`, zstd -1/-5/-30 and
+  disabling temporary-file btrfs compression did not pay.
+- Import: building step bytes beside the push, reading the next block ahead in catch-up (may pay with a slow drive or
+  more cores) and placing spent outputs on all cores did not pay.
+- API: larger pages, 256 kB chunks, a bigger hex table, an atomic per item, a safe C call per ID (use unsafe calls,
+  and only for short work), `-I0.3`, `-O2 -fspecialise-aggressively -fexpose-all-unfoldings`, and the `-xn` and `-c`
+  collectors did not pay.
 
 ## Open leads
 
