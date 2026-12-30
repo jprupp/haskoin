@@ -161,10 +161,9 @@ in
     tests = [ "test" ];
     # hw gains nothing from -O2 (its stack.yaml)
     flags = [ "-O1" ];
-    # The regtests run the store of this flake. Not in the development shell,
-    # which would then compile the store
-    checkEnv = {
-      inherit (nodes) HASKOIN_TEST_BITCOIND HASKOIN_TEST_BCHN;
+    # The regtests run the nodes, Valkey and store of this flake, in the Nix
+    # build and in the development shell
+    testEnv = nodes // {
       HASKOIN_TEST_VALKEY = "${programs.valkey}/bin/valkey-server";
       HASKOIN_TEST_STORE = "${programs.haskoin-store}/bin/haskoin-store";
     };
@@ -183,10 +182,6 @@ in
       postPatch = (old.postPatch or "") + ''
         substituteInPlace test/Haskoin/Wallet/Workflow/OutputSpec.hs \
           --replace-fail '"/usr/bin:/bin"' '"${pkgs.coreutils}/bin"'
-        # One runs a shell without a PATH, which finds nothing by itself here
-        substituteInPlace test/Haskoin/Wallet/HwTestUtils.hs \
-          --replace-fail 'exec bash --norc' 'exec ${pkgs.bashInteractive}/bin/bash --norc' \
-          --replace-fail '$(tty)' '$(${pkgs.coreutils}/bin/tty)'
       '';
       # The tests keep a cache in the home folder, which the sandbox lacks
       preCheck = (old.preCheck or "") + ''
