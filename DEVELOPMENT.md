@@ -1,4 +1,6 @@
-# Setting up a computer to work on Haskoin
+# Developing Haskoin
+
+Already set up? Go to the [daily workflow](#daily-workflow).
 
 What a new computer needs to build, test, release-test and push Haskoin. Follow the steps in order, run
 `scripts/check-dev-machine` to see what is still missing, and end with the commands that
@@ -76,14 +78,13 @@ rather than downloading its own. Open a new shell afterwards.
 
 ## 3. The code
 
+[Clone the workspace with its submodules](README.md#get-everything).
+From its root, add the upstream remotes if you work on the indexer or wallet.
+
 ```sh
-git clone --recurse-submodules https://github.com/jprupp/haskoin.git
-cd haskoin
 git -C repos/haskoin-indexer remote add tz https://github.com/tzwierzbicki/haskoin-indexer.git
 git -C repos/haskoin-wallet remote add tz https://github.com/tzwierzbicki/haskoin-wallet.git
 ```
-
-The last two name the upstream that haskoin-indexer and haskoin-wallet follow.
 
 ## 4. The project's tools
 
@@ -104,12 +105,15 @@ files, differently. `wrk` is not needed for everyday work: it loads the web API 
 A program started without a terminal, such as a service that runs agents, does not read `~/.bashrc`: give it the
 same `PATH`, and a `LANG` that is UTF-8.
 
-The flake names the project's binary cache, which saves compiling. A flake's caches are trusted. Nix takes them
-only from a user that it trusts, so give the cache to the whole computer:
+### Binary cache
+
+The flake advertises the project's signed x86-64 Linux cache. A trusted Nix user can accept
+the settings with `--accept-flake-config`. For a multi-user installation, configure the daemon
+once using the URL and public key from [nix/binary-cache](nix/binary-cache).
 
 ```sh
-echo 'extra-substituters = https://packages.haskoin.com/nix' | sudo tee -a /etc/nix/nix.conf
-echo 'extra-trusted-public-keys = packages.haskoin.com-1:CAHD+6SfMfX9ecXXerqQDPUqBn/xLzjcTqecq9eI/eg=' |
+awk '$1 == "url" {print "extra-substituters = " $2}
+     $1 == "key" {print "extra-trusted-public-keys = " $2}' nix/binary-cache |
   sudo tee -a /etc/nix/nix.conf
 sudo systemctl restart nix-daemon
 ```
@@ -175,12 +179,71 @@ echo proof | gpg --local-user "$(git config user.signingkey)" --clearsign    # s
 git push --dry-run origin HEAD:refs/heads/access-check                       # reaches GitHub, pushes nothing
 ```
 
-The whole project, as before a push and a merge. This takes long:
+To check the whole project before a merge, run
 
 ```sh
-stack build --test --no-run-tests --bench --no-run-benchmarks
 scripts/run_checks.py run merge
 ```
 
 A release has more: the skill [release-tests](.agents/skills/release-tests/SKILL.md). Its benchmarks also need a
 running Valkey, as [haskoin-store's testing notes](repos/haskoin-store/docs/testing.md#the-benchmarks) say.
+
+## Daily workflow
+
+After [setting up the tools](#4-the-projects-tools), work in the package directory.
+For example, from the workspace root run `cd repos/haskoin-core`.
+
+```sh
+haskell-dev build                    # compile without optimisation
+haskell-dev test                     # build and run the suite
+haskell-dev test Psbt                # select modules by name
+haskell-dev test --match "/Haskoin.Block/merkle trees/" --seed 12345
+haskell-dev test --jobs 4            # limit parallel test processes
+haskell-dev docs                     # build Haddock and check comments
+haskell-format                       # format tracked Haskell files with Ormolu
+```
+
+Packages in the shared Stack plan use Cabal in their Nix development shells. Run `git add -N` on new
+sources first. Each package's `haskell-dev.toml` sets its defaults. The
+[tools manual](https://github.com/jprupp/tools#haskell-dev) covers overrides.
+For a failing test, use its printed path and seed to reproduce it. Check the exit status
+and pending tests. Package READMEs describe special test requirements.
+
+Edit `package.yaml` for dependencies and modules. Run `hpack` and commit the generated
+`.cabal` file with the change. Keep added lines under 120 characters and fix new Haddock warnings.
+
+Use the [Stack build](README.md#build-with-stack) for benchmarks and releases.
+Only the Stack backend of `haskell-dev` shares Stack's default work directory.
+Avoid mixing its unoptimised objects with a plain Stack build. For an optimised test run
+in a separate directory use `haskell-dev test --stack --release`.
+Use [`haskell-release --dry-run`](https://github.com/jprupp/tools#haskell-release) to check a release locally.
+
+The [merge checks](#7-prove-it) cover committed changes, including a Stack build of the tests
+and benchmarks. [scripts/merge_feature.py](scripts/merge_feature.py) merges a branch after
+the checks pass. Both scripts accept `--help`.
+
+## Nix builds and pins
+
+The [flake](flake.nix) builds from the checked-out packages. [nix/packages.nix](nix/packages.nix)
+selects their source files, flags and test programs. [nix/haskell.nix](nix/haskell.nix)
+assembles the package set and its checks. Add dependencies missing from the Stack snapshot
+to [stack.yaml](stack.yaml) and those missing or too old in nixpkgs to [nix/hackage.nix](nix/hackage.nix).
+
+Run [scripts/check-nix-pins](scripts/check-nix-pins) after changing either build plan.
+It reports version differences between Stack and Nix, checks matching Hackage revisions,
+and verifies test program versions, node archive hashes and testbed's nixpkgs pin.
+The [node recipes](nix/nodes) explain their build flags.
+
+The [binary cache](#binary-cache) serves the Store release, nodes and development dependencies.
+[scripts/publish-nix-cache](scripts/publish-nix-cache) uses an umbrella commit whose submodule
+commits are already available on GitHub. From the workspace root, check coverage or prepare
+a signed directory for separate upload.
+
+```sh
+scripts/publish-nix-cache --check --commit COMMIT
+scripts/publish-nix-cache --key FILE --out DIR --commit COMMIT
+```
+
+Use `--nodes` for the nodes alone. The check needs no signing key. If the cache is unreachable,
+the check warns and allows a local build.
+See the [Store release procedure](https://github.com/jprupp/haskoin-store/blob/master/docs/development.md#releasing).

@@ -1,7 +1,7 @@
 # What sets each of our Haskell packages apart. The attribute is the name of
 # the package, of its folder in repos/ and of its .cabal file.
 #
-#   library     the files that the library reads besides package.yaml and
+#   library     the files that the library reads besides its package description and
 #               LICENSE (relative to the folder of the package). A change of
 #               any other file builds nothing again
 #   tests       the files that the tests read besides those

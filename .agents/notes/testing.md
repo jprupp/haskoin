@@ -5,9 +5,9 @@
 - The total line of `haskell-dev test` does not count a test process that crashed: it can say "0 failures" while the
   run fails. Read the exit code, and what is printed above the total.
 - Use `set -o pipefail` in a command that gates: `| tail` hides a failure.
-- `haskell-dev` runs tests in your environment. It defaults to `TESTBED_NO_SKIP=1`, as most flake checks do,
-  so missing programs fail. For a partial local testbed run without Podman, use `TESTBED_NO_SKIP= haskell-dev test`
-  and check which tests were pending.
+- With Nix, `haskell-dev` passes the development shell's environment to the tests. An explicit
+  `TESTBED_NO_SKIP` wins. Most packages default to `1` (missing programs fail). The testbed shell allows
+  pending tests by default. Check which tests ran when Podman is unavailable.
 - haskoin-indexer's specs that need a node are pending, not failed, when none can be had, unless `CI=true`. Those
   that run the built `haskoin-indexer` are pending when it is not beside the test program. Read the pending count.
 

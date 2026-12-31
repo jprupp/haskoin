@@ -6,7 +6,7 @@
   pins between them.
 - A package has no `stack.yaml`, flake or other Nix file, but haskoin-indexer and haskoin-wallet, which keep their
   upstream's. The flake here builds those too, against the packages in `repos/`; the `stack.yaml` does not.
-- No repository has CI on GitHub: checks run on one's own computer, in containers and virtual machines.
+- Checks run locally. The indexer and wallet also keep GitHub workflows that call the shared workflow in tools.
 - Issues and pull requests are open in every package's repository.
 - Agents read `AGENTS.md`. A `CLAUDE.md` beside one can keep a tool from reading it.
 - rocksdb-haskell and rocksdb-query are archived.

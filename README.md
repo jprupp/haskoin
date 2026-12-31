@@ -4,12 +4,10 @@ Haskoin is a set of Haskell packages for Bitcoin and Bitcoin Cash: a library, a
 block chain store with a web API, an indexer and a wallet, and the smaller
 libraries they are built on.
 
-Each package has its own repository. This one ties them together: it records a
-commit of each as a Git submodule, and it has what builds them, the one
-`stack.yaml` and the one Nix flake of the project. The packages have neither, so
-that every package is built with the same compiler and the same dependencies, and
-with each other's code as it is here. The instructions for agents that they share
-are here too ([AGENTS.md](AGENTS.md)).
+Each package has its own repository under `repos/`. This workspace pins their
+commits as Git submodules. The Nix flake builds all the Haskell packages together.
+The shared [Stack plan](stack.yaml) covers all except haskoin-indexer and
+haskoin-wallet, which keep their own plans. The indexer also has its own flake.
 
 ## Packages
 
@@ -36,9 +34,8 @@ Libraries they use:
 | [testbed](https://github.com/jprupp/testbed) | Other programs for tests, from the PATH, Nix or Podman |
 | [tools](https://github.com/jprupp/tools) | Scripts shared by the packages: release, format, test |
 
-To use a library in your own project, take it from
-[Hackage](https://hackage.haskell.org/user/jprupp): you don't need this
-repository. To build a package from its source, build it from here.
+Released libraries are available on [Hackage](https://hackage.haskell.org/user/jprupp).
+Use this workspace to build from source or try unreleased changes.
 
 ## Get everything
 
@@ -47,8 +44,9 @@ git clone --recurse-submodules https://github.com/jprupp/haskoin.git
 cd haskoin
 ```
 
-The packages are in `repos/`. After a `git pull`, `git submodule update --init`
-takes the commits that go with it.
+After pulling changes, check each affected submodule for local edits and
+unpushed commits. Only in a clean checkout with no unpushed work, run
+`git submodule update --init` to match the recorded commits.
 
 ## Build with Stack
 
@@ -63,11 +61,9 @@ The C libraries that the packages need are `libsecp256k1` and `zlib`, with
 Ubuntu. `stack --nix` takes them and the test programs from this flake instead
 (`nix/stack-shell.nix`).
 
-In the folder of a package Stack finds this `stack.yaml` by itself. `stack build`
-without a name builds every package, also there, so name the one you want.
-
-haskoin-indexer and haskoin-wallet are not in this `stack.yaml`: they follow
-other repositories, and each has a `stack.yaml` of its own.
+Stack searches parent directories for `stack.yaml`. Name the package even
+when working inside it, since an unnamed build uses the whole plan. For
+haskoin-indexer and haskoin-wallet, run Stack in the package directory.
 
 ## Install with Nix
 
@@ -91,45 +87,22 @@ packages are in them:
 ```sh
 nix build '.?submodules=1#haskoin-store'     # the programs of the store, with its tests
 nix develop '.?submodules=1#haskoin-core'    # GHC with what haskoin-core and its tests need
+nix build '.?submodules=1#checks.x86_64-linux.haskoin-core'  # run the library tests
 nix flake show '.?submodules=1'              # all that there is
 ```
 
-This builds what is in the folders of `repos/`, edits included. A new file counts
-from `git add` on. `haskell-dev`, of [tools](https://github.com/jprupp/tools), does
-the same from the folder of a package.
+Nix sees edits to tracked files. Use `git add -N` in the package for a new file.
+See [development with Nix](DEVELOPMENT.md#nix-builds-and-pins) for the cache and dependency pins.
 
 `nix flake check '.?submodules=1'` runs the tests of every package but
 haskoin-indexer and haskoin-wallet. To test one of these two, build it.
 
 ## Change a package
 
-[DEVELOPMENT.md](DEVELOPMENT.md) says how to set up a computer for this.
-
-Work in its folder in `repos/`, on a branch of its own repository. A change of
-several packages is merged there from the leaves up, and this repository moves its
-submodules last. A new dependency goes in the package's `package.yaml`, and here in
-`stack.yaml` if the snapshot lacks it and in `nix/` if nixpkgs does.
-
-Versions that are written both in `nix/` and in a package must agree:
-`scripts/check-nix-pins` compares them. `scripts/publish-nix-cache` writes the binary
-cache of a commit, and says whether a commit installs from the published one without
-compiling. haskoin-store's
-[docs/nix.md](https://github.com/jprupp/haskoin-store/blob/master/docs/nix.md) says more.
-
-`scripts/run_checks.py` runs the checks that a merge or a release needs, side by side,
-and reports them as text, Markdown, HTML or JSON. `scripts/merge_feature.py` puts a
-branch that passed them on master, in every repository that it touches. Each explains
-itself with `--help`.
-
-[.agents/skills](.agents/skills) has instructions for these and other jobs, such as a
-review or a check of the documentation, in the open format that most coding agents
-read. They work with any agent, and a person can follow them too.
-
-## Report a bug, ask for a feature or send a change
-
-Use the repository of the package. If you don't know which one it is, or it is
-about several, [open an issue here](https://github.com/jprupp/haskoin/issues).
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [the development guide](DEVELOPMENT.md) for setup and the
+[daily workflow](DEVELOPMENT.md#daily-workflow) for building and testing a change.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains where to send issues and pull requests.
+[AGENTS.md](AGENTS.md) lists the project rules and workflows.
 
 ## License
 

@@ -36,9 +36,8 @@ let
     check = _old: { };
   };
 
-  # The files of a package that a build reads, and no others: a change of a
-  # README builds nothing. haskoin-store keeps no .cabal file in git, so hpack
-  # makes it from package.yaml.
+  # Include only the files listed for this build, the licence and the package
+  # description. Prefer the tracked .cabal file, falling back to package.yaml.
   sourceOf = name: files:
     let
       folder = ../repos + "/${name}";
