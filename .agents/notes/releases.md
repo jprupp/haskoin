@@ -4,6 +4,10 @@ The steps are in the `release` skill, the checks in the `release-check` and `rel
 
 ## Releasing
 
+- Use `scripts/cells_release.py` for batch releases: it builds every package's Hackage `sdist` + Haddock docs
+  archives (and `haskoin-store`'s `.deb`/`.rpm` packages + fast packaging checks) in parallel on Cells VMs, then runs
+  `repos/tools/haskell-release --sdist=... --docs=...` locally on the signing host so GPG keys, `hackage.toml`, and
+  server credentials never leave the host.
 - Never print the Hackage account file of `haskell-release`.
 - A version bound that breaks Stackage can be put right by a revision of the `.cabal` file on Hackage, without a
   release. A revision needs the maintainer's approval as a release does.

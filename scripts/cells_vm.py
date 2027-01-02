@@ -357,6 +357,8 @@ step_warm_nix_store() {
     '.?submodules=1#devShells.x86_64-linux.haskoin-store.inputDerivation'
   nix build --max-jobs 2 --cores "$JOBS" --out-link /nix/var/nix/gcroots/haskoin-toolchain/devshell-indexer \
     '.?submodules=1#devShells.x86_64-linux.haskoin-indexer.inputDerivation'
+  nix build --max-jobs 2 --cores "$JOBS" --out-link /nix/var/nix/gcroots/haskoin-toolchain/devshell-wallet \
+    '.?submodules=1#devShells.x86_64-linux.haskoin-wallet.inputDerivation'
   nix build --max-jobs 2 --cores "$JOBS" --out-link /nix/var/nix/gcroots/haskoin-toolchain/valkey \
     '.?submodules=1#valkey'
   nix build --max-jobs 2 --cores "$JOBS" --out-link /nix/var/nix/gcroots/haskoin-toolchain/store \
@@ -1723,6 +1725,148 @@ job_finish
     )
 
 
+def run_hackage_artifacts_vm(pkgs, out_dir, name=None, cpus=4, memory=8, parallel=2, top=ROOT):
+    """Build Hackage sdist and docs tarballs for PKGS inside toolchain-vm using Nix devShells."""
+    top = Path(top).resolve()
+    base_ref = ensure_toolchain_vm(top)
+    ws = workspace_tarball(top)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    job_name = name or f"release-artifacts-{pkgs[0]}"
+    pkg_json = json.dumps(list(pkgs))
+    runner_py = f"""#!/usr/bin/env python3
+import concurrent.futures, glob, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+pkgs = {pkg_json}
+out = Path("/tmp/rel-out")
+out.mkdir(parents=True, exist_ok=True)
+par = max(1, min({int(parallel)}, len(pkgs)))
+
+def pkg_version(pkg):
+    text = (Path("/var/lib/haskoin/repos") / pkg / "package.yaml").read_text()
+    m = re.search(r"^version:\\s*(\\S+)", text, re.M)
+    if not m:
+        raise RuntimeError(f"no version in repos/{{pkg}}/package.yaml")
+    return m.group(1)
+
+def build_one(pkg):
+    ver = pkg_version(pkg)
+    t0 = time.monotonic()
+    print(f"--- release-artifacts start: {{pkg}} {{ver}} ---", flush=True)
+    bdir = f"/tmp/haddock-{{pkg}}"
+    cmd = (
+        f"set -euo pipefail; "
+        f"cd /var/lib/haskoin/repos/{{pkg}}; "
+        f"cabal check > /tmp/cabal-check-{{pkg}}.log 2>&1 || true; "
+        f"if grep -q 'Hackage would reject this package' /tmp/cabal-check-{{pkg}}.log; then "
+        f"  cat /tmp/cabal-check-{{pkg}}.log >&2; exit 1; "
+        f"fi; "
+        f"cabal sdist --output-directory /tmp/rel-out .; "
+        f"cabal haddock --builddir={{bdir}} --haddock-for-hackage lib:{{pkg}}"
+    )
+    p = subprocess.run(
+        ["nix", "develop", "--option", "build-dir", "/nix/var/nix/builds", "--no-write-lock-file",
+         f"path:.#{{pkg}}", "--command", "bash", "-c", cmd],
+        cwd="/var/lib/haskoin",
+    )
+    if p.returncode != 0:
+        raise RuntimeError(f"release-artifacts failed for {{pkg}} (rc={{p.returncode}})")
+    sdist = out / f"{{pkg}}-{{ver}}.tar.gz"
+    if not sdist.is_file():
+        raise RuntimeError(f"missing sdist {{sdist}}")
+    docs_matches = glob.glob(f"{{bdir}}/{{pkg}}-{{ver}}-docs.tar.gz")
+    if not docs_matches:
+        raise RuntimeError(f"missing docs archive in {{bdir}} for {{pkg}}-{{ver}}")
+    shutil.copy2(docs_matches[0], out / f"{{pkg}}-{{ver}}-docs.tar.gz")
+    sec = round(time.monotonic() - t0)
+    print(f"--- release-artifacts done: {{pkg}} {{ver}} ({{sec}}s) ---", flush=True)
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=par) as ex:
+    futs = [ex.submit(build_one, p) for p in pkgs]
+    for f in futs:
+        f.result()
+"""
+    script = f"""#!/usr/bin/env bash
+source /run/job/inputs/lib.sh
+job_init {shlex.quote(job_name)}
+
+step_artifacts() {{
+  rm -rf /var/lib/haskoin /tmp/rel-out /tmp/rel-emit
+  mkdir -p /var/lib/haskoin /tmp/rel-out /tmp/rel-emit /nix/var/nix/builds
+  mountpoint -q /nix/var/nix/builds || mount -t tmpfs -o size=6G,mode=0755 tmpfs /nix/var/nix/builds
+  tar -xzf /run/job/inputs/workspace.tar.gz -C /var/lib/haskoin
+  chown -R tester:tester /var/lib/haskoin /tmp/rel-out
+  cat > /tmp/build-release-artifacts.py <<'HASKOIN_RELART_EOF'
+{runner_py}HASKOIN_RELART_EOF
+  chmod 755 /tmp/build-release-artifacts.py
+  as_tester "python3 /tmp/build-release-artifacts.py"
+  tar -C /tmp/rel-out -czf /tmp/rel-emit/artifacts.tar.gz .
+  job_emit_outputs /tmp/rel-emit
+}}
+
+job_step {shlex.quote(job_name)} step_artifacts
+job_finish
+"""
+    tmp_out = Path(tempfile.mkdtemp(prefix=f"{job_name}-", dir=out_dir.parent))
+    try:
+        rc = run_cached_vm(
+            base_ref, job_name, script, {"workspace.tar.gz": ws},
+            cpus=cpus, memory=memory, disk_size="60G", network="internet", timeout=3600,
+            outputs_dir=tmp_out, top=top, priority=95,
+        )
+        if rc != 0:
+            return rc
+        subprocess.run(["tar", "-C", str(out_dir), "-xzf", str(tmp_out / "artifacts.tar.gz")], check=True)
+        return 0
+    finally:
+        shutil.rmtree(tmp_out, ignore_errors=True)
+
+
+def run_release_packages_vm(commit, version, out_dir, cpus=4, memory=8, top=ROOT):
+    """Build and fast-check haskoin-store .deb/.rpm release packages inside toolchain-vm."""
+    top = Path(top).resolve()
+    base_ref = ensure_toolchain_vm(top)
+    ws = workspace_tarball(top)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    script = f"""#!/usr/bin/env bash
+source /run/job/inputs/lib.sh
+job_init "release-packages"
+
+step_packages() {{
+  rm -rf /var/lib/haskoin /var/tmp/rel-pkg /var/tmp/rel-pkg-chk /tmp/pkg-emit
+  mkdir -p /var/lib/haskoin /tmp/pkg-emit /nix/var/nix/builds
+  mountpoint -q /nix/var/nix/builds || mount -t tmpfs -o size=6G,mode=0755 tmpfs /nix/var/nix/builds
+  tar -xzf /run/job/inputs/workspace.tar.gz -C /var/lib/haskoin
+  export HASKOIN_CONTAINER_BACKEND=local
+  cd /var/lib/haskoin/repos/haskoin-store
+  packaging/build --commit {shlex.quote(commit)} --release {shlex.quote(version)} --out /var/tmp/rel-pkg
+  packaging/check --commit {shlex.quote(commit)} --work /var/tmp/rel-pkg-chk \\
+    packages-build packages-repo packages-publish packages-hooks
+  printf 'commit=%s\\n' {shlex.quote(commit)} > /var/tmp/rel-pkg/.cells-checked
+  tar -C /var/tmp/rel-pkg -czf /tmp/pkg-emit/packages.tar.gz .
+  job_emit_outputs /tmp/pkg-emit
+}}
+
+job_step "release-packages {version}" step_packages
+job_finish
+"""
+    tmp_out = Path(tempfile.mkdtemp(prefix="release-packages-", dir=out_dir.parent))
+    try:
+        rc = run_cached_vm(
+            base_ref, "release-packages", script, {"workspace.tar.gz": ws},
+            cpus=cpus, memory=memory, disk_size="60G", network="internet", timeout=3600,
+            outputs_dir=tmp_out, top=top, priority=95,
+        )
+        if rc != 0:
+            return rc
+        subprocess.run(["tar", "-C", str(out_dir), "-xzf", str(tmp_out / "packages.tar.gz")], check=True)
+        return 0
+    finally:
+        shutil.rmtree(tmp_out, ignore_errors=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Run Haskoin checks and release builds inside cells VMs.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1770,6 +1914,21 @@ def main(argv=None):
     sd = sub.add_parser("sdist", help="Build Hackage sdist tarballs inside toolchain-vm.")
     sd.add_argument("--out", required=True)
     sd.add_argument("pkgs", nargs="+")
+
+    ra = sub.add_parser("release-artifacts", help="Build Hackage sdist + docs tarballs inside toolchain-vm.")
+    ra.add_argument("--out", required=True)
+    ra.add_argument("--name", default=None)
+    ra.add_argument("--vcpus", type=int, default=4)
+    ra.add_argument("--memory", type=int, default=8)
+    ra.add_argument("--parallel", type=int, default=2)
+    ra.add_argument("pkgs", nargs="+")
+
+    rp = sub.add_parser("release-packages", help="Build and check haskoin-store .deb/.rpm release packages inside toolchain-vm.")
+    rp.add_argument("--commit", required=True)
+    rp.add_argument("--version", required=True)
+    rp.add_argument("--out", required=True)
+    rp.add_argument("--vcpus", type=int, default=4)
+    rp.add_argument("--memory", type=int, default=8)
 
     args = p.parse_args(argv)
     vm.install_cells_signal_handlers()
@@ -1821,6 +1980,16 @@ def main(argv=None):
         return run_check_nix_cache_vm(ROOT)
     if args.cmd == "sdist":
         return run_sdist_vm(args.pkgs, args.out, top=ROOT)
+    if args.cmd == "release-artifacts":
+        return run_hackage_artifacts_vm(
+            args.pkgs, args.out, name=args.name,
+            cpus=args.vcpus, memory=args.memory, parallel=args.parallel, top=ROOT,
+        )
+    if args.cmd == "release-packages":
+        return run_release_packages_vm(
+            args.commit, args.version, args.out,
+            cpus=args.vcpus, memory=args.memory, top=ROOT,
+        )
     return 2
 
 
