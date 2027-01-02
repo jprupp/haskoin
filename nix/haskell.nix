@@ -72,7 +72,9 @@ let
   tested = set: name:
     let
       package = defaults // packages.${name};
-      base = set.callCabal2nix name (sourceOf name (package.library ++ package.tests)) package.cabalArgs;
+      base = hl.disableLibraryProfiling (hl.dontHaddock (
+        set.callCabal2nix name (sourceOf name (package.library ++ package.tests)) package.cabalArgs
+      ));
       withEnv = hl.overrideCabal (old: {
         preCheck = (old.preCheck or "") + exports (noSkip // package.testEnv // package.checkEnv);
       }) base;
@@ -112,9 +114,35 @@ let
   };
 
   programNames = lib.attrNames (lib.filterAttrs (_: package: package.program or false) packages);
-  releasedPrograms = lib.genAttrs programNames (name: optimise (flagsOf name) (tested released name));
+  # Optimise shipped library and executable stanzas at -O2 (+ package flags), leaving
+  # test suites and helper libraries at -O0 so huge Hspec suites compile fast without
+  # changing a single compiler flag of the released binaries.
+  optimiseShipped = flags: drv:
+    let optFlags = lib.concatStringsSep " " ([ "-O2" ] ++ flags);
+    in hl.overrideCabal (old: {
+      configureFlags = (old.configureFlags or [ ]) ++ [ "--disable-optimization" ];
+      postPatch = (old.postPatch or "") + ''
+        for f in *.cabal; do
+          awk -v opts=${lib.escapeShellArg optFlags} '
+            /^library[[:space:]]*$/ || /^executable[[:space:]]/ { ship=1; print; next }
+            /^[^[:space:]]/ { ship=0; print; next }
+            ship && /^  ghc-options:/ { print $0 " " opts; next }
+            { print }
+          ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+        done
+      '';
+    }) drv;
+  releasedPrograms = lib.genAttrs programNames (name:
+    let opt = if name == "haskoin-indexer" then optimise else optimiseShipped;
+    in opt (flagsOf name) (tested released name));
   # the programs alone, without the library and with no reference to GHC
-  ourPrograms = lib.mapAttrs (_: hl.justStaticExecutables) releasedPrograms;
+  ourPrograms = lib.mapAttrs (name: drv:
+    (hl.justStaticExecutables drv).overrideAttrs (old: {
+      meta = (old.meta or { }) // lib.optionalAttrs (name == "haskoin-store") {
+        mainProgram = "haskoin-store";
+      };
+    })
+  ) releasedPrograms;
 in
 {
   libraries = lib.mapAttrs (name: _: hs.${name}) (removeAttrs packages programNames);
@@ -122,7 +150,7 @@ in
   # haskoin-wallet are not among the checks, as they hold back no change of the
   # others (merge-feature skill): building one of them runs its tests.
   checks = lib.mapAttrs (name: _: tested hs name) (removeAttrs packages [ "haskoin-indexer" "haskoin-wallet" ])
-    // { inherit (releasedPrograms) haskoin-store; };
+    // { inherit (ourPrograms) haskoin-store; };
   devShells = lib.mapAttrs (name: _: shellOf name) packages;
   programs = ourPrograms;
   storeQuick = hl.justStaticExecutables (tested hs "haskoin-store");

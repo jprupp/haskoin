@@ -74,9 +74,9 @@ let
     coreos-butane-examples = quadlet.butaneFolder;
     microos-combustion-examples = quadlet.combustionFolder;
     native-files = native.folder;
-    # The driver of a test that runs the NixOS module in a virtual machine:
-    # `scripts/release-tests nixos-native` of haskoin-store runs it
-    nixos-native-driver = (import ./nixos-native-test.nix { inherit self nixpkgs pkgs bitcoind; }).driver;
+    # Bootable NixOS qcow2 disk image that runs the NixOS module test inside
+    # a standard QEMU VM: `scripts/release-tests nixos-native` runs it
+    nixos-native-image = import ./nixos-native-test.nix { inherit self nixpkgs pkgs bitcoind; };
   };
 
   # the derivations alone: callPackage adds override functions too

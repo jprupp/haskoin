@@ -25,16 +25,9 @@ packages:
       size: 1724
   original:
     hackage: transformers-compat-0.7.2
-- completed:
-    hackage: tasty-bench-0.4.1@sha256:c38a77747f14e8d26ca99869b879ee56099b04e5381a74a62255dcbab85aab84,2066
-    pantry-tree:
-      sha256: 73225e5e1354749b23760255e85766fedf5b7c214c3b069b76893c5b0456e4d1
-      size: 447
-  original:
-    hackage: tasty-bench-0.4.1
 snapshots:
 - completed:
-    sha256: 859945e8864e0552af0fe376a8798cf754ecc04304f8075f0b19bc746fad3e54
-    size: 657607
-    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/12/27.yaml
-  original: nightly-2026-12-27
+    sha256: 1d59f19d134066f2008e46044b0359be23bd3788c7c292273d168c35a3d82427
+    size: 657356
+    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/12/31.yaml
+  original: nightly-2026-12-31

@@ -2,7 +2,7 @@
 # folder under repos/. Build one with `stack build NAME`, test it with
 # `stack test NAME`. haskoin-indexer and haskoin-wallet follow the masters of
 # their upstreams, and so they keep a build plan of their own.
-resolver: nightly-2026-12-27
+resolver: nightly-2026-12-31
 
 packages:
   - repos/bytewise
@@ -24,8 +24,6 @@ extra-deps:
   - hedis-0.16.5
   - errors-2.3.0
   - transformers-compat-0.7.2
-  # the benchmarks of bytewise
-  - tasty-bench-0.4.1
 
 # The options of a command line, such as --ghc-options=-Werror, are for the
 # packages that it names, and not for those they are built on

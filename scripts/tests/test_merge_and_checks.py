@@ -43,7 +43,12 @@ class Workspace(unittest.TestCase):
         self.root = Path(folder.name).resolve()
         key = str(self.root / "signing-key")
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
-        patch = mock.patch.dict(os.environ, {**GIT, "GIT_CONFIG_VALUE_3": key})
+        patch = mock.patch.dict(os.environ, {
+            **GIT, "GIT_CONFIG_VALUE_3": key,
+            "HASKOIN_SLOTS_DIR": str(self.root / "slots"),
+            "HASKOIN_NO_SYSTEMD": "1",
+            "HASKOIN_NO_MEM_GATE": "1",
+        })
         patch.start()
         self.addCleanup(patch.stop)
         for name in ("a", "b", "haskoin-wallet", "haskoin"):
@@ -307,6 +312,72 @@ class Checks(Workspace):
         with self.assertRaises(ProcessLookupError):
             os.kill(self.pid, 0)
 
+    def test_host_budget_shares_slots_and_caps_categories(self):
+        budget = rc.HostBudget(self.root / "host-slots")
+        s1, err = budget.try_claim("vm1", 7, 4, "vm", False, 20, 16, max_vms=2, max_nix=1)
+        self.assertIsNotNone(s1, err)
+        s2, err = budget.try_claim("vm2", 7, 4, "vm", False, 20, 16, max_vms=2, max_nix=1)
+        self.assertIsNotNone(s2, err)
+        s3, reason = budget.try_claim("vm3", 4, 4, "vm", False, 20, 16, max_vms=2, max_nix=1)
+        self.assertIsNone(s3)
+        self.assertIn("VM cap", reason)
+        # Releasing s1 frees both memory and a VM slot; exclusive checks wait until all slots clear.
+        budget.release(s1)
+        alone, reason = budget.try_claim("bench", 8, 4, "other", True, 20, 16)
+        self.assertIsNone(alone)
+        self.assertIn("waiting", reason)
+        budget.release(s2)
+        alone, err = budget.try_claim("bench", 8, 4, "other", True, 20, 16)
+        self.assertIsNotNone(alone, err)
+        budget.release(alone)
+
+    def test_adapt_for_cells_routes_all_checks_to_vms(self):
+        top = rc.workspace(Path(__file__).parent)
+        with mock.patch.object(rc, "touched", return_value=[]):
+            raw = rc.release_checks(top)
+        adapted = rc.adapt_for_cells(raw)
+        self.assertEqual(len(adapted), len(raw))
+        by_id = {c.id: c for c in adapted}
+        for c in adapted:
+            self.assertIn("HASKOIN_VM_BACKEND=cells", c.env)
+            self.assertEqual(c.kind, "other")
+            self.assertEqual((c.memory, c.cores), (1, 1))
+            if c.group != "Installing in fresh virtual machines":
+                self.assertTrue(c.command.startswith("python3 scripts/cells_vm.py "), f"{c.id}: {c.command}")
+        self.assertNotIn("stack-build", by_id)
+        self.assertNotIn("suite-ubuntu", by_id)
+        self.assertNotIn("native-nix-debian", by_id)
+        self.assertNotIn("native-store-fedora", by_id)
+        self.assertIn("nix-checks", by_id["nixos"].needs)
+        self.assertIn("nix-checks", by_id["native-nix-fedora"].needs)
+        self.assertIn("nix-checks", by_id["native-nix-ubuntu"].needs)
+        for cid in ("pod-user-ubuntu", "pod-system-fedora", "pod-valkey-ubuntu", "pod-smoke-debian",
+                    "package-forky", "package-resolute", "package-fedora45", "outside", "coreos"):
+            self.assertIn(cid, by_id)
+            self.assertIn("nix-checks", by_id[cid].needs)
+        for cid in ("mirror-model", "shuffled-listings", "bench-import", "bench-web"):
+            self.assertIn(cid, by_id)
+        self.assertIn("packages-install forky", by_id["packages-install-forky"].command)
+        self.assertIn("nix-checks", by_id["nix-checks"].command)
+        # pack_batches collapses fast, docs, packaging, and bench checks into 5 batch VMs while preserving deps.
+        packed = rc.pack_batches(adapted)
+        pby = {c.id: c for c in packed}
+        for b in ("batch-fast", "batch-docs", "batch-pkg-a", "batch-pkg-b", "batch-bench"):
+            self.assertIn(b, pby)
+        self.assertEqual(len(pby["batch-fast"].members), 3)
+        self.assertEqual(len(pby["batch-docs"].members), 12)
+        self.assertEqual(len(pby["batch-pkg-a"].members), 4)
+        self.assertEqual(len(pby["batch-pkg-b"].members), 4)
+        self.assertEqual(len(pby["batch-bench"].members), 2)
+        self.assertEqual(pby["batch-fast"].after, ())
+        self.assertEqual(pby["batch-fast"].batch_network, "internet")
+        self.assertEqual(pby["batch-docs"].after, ())
+        self.assertEqual(pby["batch-pkg-a"].needs, ("packages-repo",))
+        self.assertEqual(len(packed), len(adapted) - 25 + 5)
+        # Single-item selection stays unbatched.
+        single = rc.pack_batches([by_id["test-scripts"]])
+        self.assertEqual([c.id for c in single], ["test-scripts"])
+
     def test_reports_say_the_same_in_every_format(self):
         checks = [check("good", "echo '3 examples, 0 failures'"), check("bad<", "exit 1")]
         self.go(checks)
@@ -339,20 +410,29 @@ class CommandLine(Workspace):
         (self.root / ".bashrc").write_text("PATH=/nowhere\n")
         self.env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "HOME": str(self.root),
                     "SSH_CLIENT": "stand-in", "SHLVL": "0"}
+        self.env.pop("NIX_CONFIG", None)
 
     def script(self, name, *args):
         r = subprocess.run([sys.executable, str(Path(rc.__file__).with_name(name)), *args], cwd=self.a, env=self.env,
                            capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
+    def test_hold_runs_under_host_budget_and_sets_nix_config(self):
+        code, out = self.script("run_checks.py", "hold", "--name", "pub", "--memory", "4", "--cores", "4",
+                                "--kind", "nix", "--env", "FOO=bar", "--", "sh", "-c",
+                                'printf "%s|%s|%s" "$HASKOIN_HOLD_ACTIVE" "$FOO" "$NIX_CONFIG"')
+        self.assertEqual(code, 0, out)
+        self.assertIn("1|bar|max-jobs = 2", out)
+        self.assertIn("cores = 4", out)
+
     def test_run_and_report(self):
-        run = ("run", "merge", "--memory", "8", "test-a", "docs-a", "stack-build")
+        run = ("run", "merge", "--local", "--memory", "8", "test-a", "docs-a", "stack-build")
         code, out = self.script("run_checks.py", *run)
         self.assertEqual((code, out.count("passed  ")), (0, 3), out)
         # note knows the checks of a release too, and those read this file of haskoin-store.
         targets = self.top / "repos/haskoin-store/packaging/targets"
         targets.parent.mkdir(parents=True)
-        targets.write_text("trixie debian\n")
+        targets.write_text("forky debian\n")
         self.assertEqual(self.script("run_checks.py", "note", "test-a", "Seen by a person"), (0, ""))
         shutil.rmtree(self.top / "repos/haskoin-store")
         out = self.script("run_checks.py", "report", "merge")[1]

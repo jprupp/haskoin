@@ -28,7 +28,7 @@
 # packages, or the administrator's drop-ins, wire them in. The packaged pod
 # is on Podman's bridge (a pod of the machine cannot use pasta), and
 # upgrades come from the package manager, not the registry. Every key is
-# one that Podman 5.4 knows (Debian stable's).
+# one that Podman 5.6 knows.
 #
 # coreos/haskoin-NET.bu: a Butane example for Fedora CoreOS (docs/installing.md),
 # one for each network. It writes the files of quadlet/NET/ where

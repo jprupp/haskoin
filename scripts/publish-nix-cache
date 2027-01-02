@@ -5,8 +5,8 @@
 # compiling (docs/nix.md of haskoin-store, "The binary cache"). It uploads nothing: the upload
 # of the folder is a separate step, the maintainer's.
 #
-#   scripts/publish-nix-cache --key FILE --out DIR --commit COMMIT [--nodes] [--published URL|none]
-#   scripts/publish-nix-cache --check --commit COMMIT [--nodes] [--published URL]
+#   scripts/publish-nix-cache --key FILE --out DIR (--commit COMMIT | --local) [--nodes] [--published URL|none]
+#   scripts/publish-nix-cache --check (--commit COMMIT | --local) [--nodes] [--published URL]
 #
 #   --commit COMMIT  the commit of this repository to publish or check, with
 #                    the submodules that it records. It is built as
@@ -14,6 +14,9 @@
 #                    same store paths as the commit fetched from GitHub. The
 #                    working tree is never built. The commits of the submodules
 #                    must be on GitHub.
+#   --local          build the checked-out HEAD and local submodules as
+#                    git+file://REPO?submodules=1 (for publishing an unpushed
+#                    release branch before running native-nix VM tests)
 #   --key FILE       the secret key that signs the cache. Nix reads it from
 #                    its path; the script never prints or copies it. Its
 #                    public half must be the key of nix/binary-cache, or the
@@ -90,12 +93,14 @@ cache_key=$(sed -n 's/^key  *//p' "$repo/nix/binary-cache")
 # every query of a binary cache: no "not found" remembered from before
 fresh=(--option narinfo-cache-negative-ttl 0)
 
+orig_args=("$@")
 key=""
 out=""
 commit=""
 published=""
 nodes=false
 check=false
+local_checkout=false
 while [ $# -gt 0 ]; do
   case $1 in
     --key)
@@ -118,6 +123,7 @@ while [ $# -gt 0 ]; do
       published=$2
       shift 2
       ;;
+    --local) local_checkout=true; shift ;;
     --nodes) nodes=true; shift ;;
     --check) check=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -127,12 +133,26 @@ done
 
 [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] \
   || die "the cache serves x86-64 Linux only, and this machine is $(uname -s)-$(uname -m)"
-[ -n "$commit" ] || die "give --commit COMMIT (see --help)"
-full=$(git -C "$repo" rev-parse -q --verify "$commit^{commit}") || die "no commit $commit in $repo"
-commit=$full
+if $local_checkout; then
+  [ -z "$commit" ] || die "give --commit or --local, not both"
+  dirty=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import run_checks as rc
+print("\n".join(rc.uncommitted(rc.Path(sys.argv[2]))))' "$repo/scripts" "$repo")
+  [ -z "$dirty" ] || die "--local refuses to publish uncommitted changes:"$'\n'"$dirty"
+  commit=$(git -C "$repo" rev-parse HEAD)
+  flake="git+file://$repo?submodules=1"
+else
+  [ -n "$commit" ] || die "give --commit COMMIT or --local (see --help)"
+  full=$(git -C "$repo" rev-parse -q --verify "$commit^{commit}") || die "no commit $commit in $repo"
+  commit=$full
+  flake="git+file://$repo?rev=$commit&submodules=1"
+fi
 published=${published:-$cache_url}
 
-flake="git+file://$repo?rev=$commit&submodules=1"
+# Run publishing under the shared host-wide budget and cgroup slice so it cannot stack on top of running checks.
+if ! $check && [ "${HASKOIN_HOLD_ACTIVE:-0}" != 1 ] && [ -x "$repo/scripts/run_checks.py" ]; then
+  exec "$repo/scripts/run_checks.py" hold --name publish-nix-cache --memory 12 --cores 8 --kind nix -- \
+    "$0" "${orig_args[@]}"
+fi
 if $nodes; then
   attrs=(bitcoind bitcoin-cash-node)
 else
@@ -267,6 +287,7 @@ echo "Publishing ${commit:0:12} (${attrs[*]}$($nodes || echo ', the development 
 # a log as Nix's output goes on to the terminal.
 {
   nix build --no-link --print-out-paths --no-write-lock-file --no-eval-cache \
+    --max-jobs "${HASKOIN_NIX_MAX_JOBS:-2}" --cores "${HASKOIN_NIX_CORES:-4}" \
     --option trace-import-from-derivation true "${installables[@]}" > "$work/outputs"
 } 2>&1 | tee "$work/build.log" >&2
 mapfile -t roots < "$work/outputs"
@@ -307,7 +328,7 @@ if [ ${#ours[@]} -gt 0 ]; then
   for path in "${ours[@]}"; do
     kept[$path]=1
   done
-  nix copy --to "file://$out?compression=zstd&parallel-compression=true&secret-key=$key" "${ours[@]}"
+  nix copy --to "file://$out?compression=zstd&secret-key=$key" "${ours[@]}"
   for info in "$out"/*.narinfo; do
     path=$(sed -n 's/^StorePath: //p' "$info")
     [ -z "${kept[$path]:-}" ] || continue

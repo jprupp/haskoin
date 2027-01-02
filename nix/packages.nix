@@ -110,15 +110,31 @@ in
     # Specialise the polymorphic message loops to their concrete monads
     flags = [ "-fspecialise-aggressively" "-fexpose-all-unfoldings" ];
     testEnv = nodes // { HASKOIN_TEST_VALKEY = "${programs.valkey}/bin/valkey-server"; };
-    # The suite runs once, in one process: the examples are parallel
-    # (test/Main.hs), and testFlags gives --jobs and the options of the
-    # runtime: as many capabilities as the build machine has, up to 12, and
-    # a heap limit for the whole process. The tests that measure or signal
-    # the whole process run in a child process of their own
-    # ("Haskoin.Store.OwnProcess").
+    # The suite splits slow-specs by group across OS processes (nix/parallel-hspec.py)
+    # so `sequential $ aroundAll` worlds run concurrently instead of serializing on one
+    # Hspec thread. Each worker gets its own TMPDIR and inherits -N4 -T -M4g -qg.
     check = old: {
-      testToolDepends = (old.testToolDepends or [ ]) ++ [ pkgs.openssl pkgs.curl ];
-      testFlags = [ "--jobs=12" "+RTS" "-maxN12" "-M8g" "-RTS" ];
+      testToolDepends = (old.testToolDepends or [ ]) ++ [ pkgs.openssl pkgs.curl pkgs.python3 ];
+      checkPhase = ''
+        runHook preCheck
+        python3 ${./parallel-hspec.py} \
+          --jobs "$(( ''${NIX_BUILD_CORES:-4} * 2 ))" \
+          --max-jobs 12 \
+          --slow "Haskoin.Store.Integration" \
+          --slow "Haskoin.Store.Mempool" \
+          --slow "Haskoin.Store.NodeAxioms" \
+          --slow "Haskoin.Store.Start" \
+          --slow "Haskoin.Store.Fleet.Redis" \
+          --slow "Haskoin.Store.SharedNode" \
+          --slow "Haskoin.Store.MirrorNode" \
+          --slow "Haskoin.Store.Mirror" \
+          --slow "Haskoin.Store.Fleet.Keeping" \
+          --slow "Haskoin.Store.Fleet.Atomic" \
+          --slow "Haskoin.Store.Fleet.Cache" \
+          --slow "Haskoin.Store.Bootstrap.Equal" \
+          -- ./dist/build/spec/spec
+        runHook postCheck
+      '';
     };
   };
 
@@ -128,21 +144,9 @@ in
     tests = [ "test" ];
     # The tests run the bitcoind that they find on the PATH, and take the lock
     # of a folder with util-linux's flock.
-    #
-    # They are written for an older haskoin-client, whose FleetHealth has no
-    # generation. Once they are written for this one a replacement fails: drop
-    # them all then.
     check = old: {
       testToolDepends = (old.testToolDepends or [ ]) ++ [ programs.bitcoind pkgs.util-linux ];
       postPatch = (old.postPatch or "") + ''
-        substituteInPlace test/Haskoin/Indexer/StoreValues.hs --replace-fail \
-          '(FleetHealth <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary)' \
-          '(FleetHealth <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> pure Nothing)'
-        substituteInPlace test/Haskoin/Indexer/JsonRecordSpec.hs --replace-fail \
-          'behind = n == 4}' 'behind = n == 4, generation = Nothing}'
-        substituteInPlace test/data/json/written.txt \
-          --replace-fail '"behind":false}' '"behind":false,"generation":null}' \
-          --replace-fail '"behind":true}' '"behind":true,"generation":null}'
         # The sandbox has no /var/tmp
         substituteInPlace test/Haskoin/Indexer/RegtestIndex.hs test/Haskoin/Indexer/Settled/ColdSpec.hs \
           --replace-fail 'mkdtemp "/var/tmp/' "mkdtemp \"$TMPDIR/"
@@ -174,10 +178,20 @@ in
         pkgs.bashInteractive
         programs.bitcoind
         pkgs.util-linux
+        pkgs.python3
       ];
-      # The examples are parallel (test/Main.hs): most wait for the hw, the
-      # nodes and the stores that they start
-      testFlags = [ "--jobs=12" ];
+      # Split Workflow and Regtest groups across parallel OS processes (like haskell-dev)
+      # so I/O-bound regtests do not bottleneck on --jobs=4.
+      checkPhase = ''
+        runHook preCheck
+        python3 ${./parallel-hspec.py} \
+          --jobs "$(( ''${NIX_BUILD_CORES:-4} * 2 ))" \
+          --max-jobs 16 \
+          --slow "*.Workflow.*" \
+          --slow "*.Regtest.*" \
+          -- ./dist/build/spec/spec
+        runHook postCheck
+      '';
       # The tests of the pager name programs where most systems have them
       postPatch = (old.postPatch or "") + ''
         substituteInPlace test/Haskoin/Wallet/Workflow/OutputSpec.hs \

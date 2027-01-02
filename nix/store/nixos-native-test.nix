@@ -1,17 +1,17 @@
 # The test nixos-native of haskoin-store's scripts/release-tests
 # (docs/testing.md there): the NixOS module of the flake (nixos-native.nix),
-# the store, its node and Valkey as services of the machine with no pod, in a
-# virtual machine of NixOS 26.11 made by NixOS's own test framework. The
-# package nixos-native-driver is its driver.
+# the store, its node and Valkey as services of the machine with no pod, built
+# into a plain bootable NixOS 26.11 qcow2 disk image (nixos-native-image) that
+# runs with standard QEMU — no nixos-test-driver needed.
 #
 # The machine has regtest of Bitcoin, from one line of its configuration.
-# The test proves, in order (nixos-native-test.py):
+# The test proves, in order (nixos-native-test.sh):
 #
 #   1. The three services and their target run as haskoin-store; 101
 #      blocks mined make the store healthy (/health) and a block more
 #      reaches it (/block/best). The API, the node's RPC and its peers'
 #      port are on 127.0.0.1 alone, Valkey and ZeroMQ on Unix sockets.
-#   2. After a reboot all is back by itself, at the same height.
+#   2. After a real reboot all is back by itself, at the same height.
 #   3. Layout 2: a Redis elsewhere (a Valkey of nixpkgs on a port, the
 #      specialisation redis): no Valkey of the module runs, and the store
 #      is healthy at the same height, its keys in the other Valkey.
@@ -25,6 +25,8 @@
 { self, nixpkgs, pkgs, bitcoind }:
 
 let
+  inherit (pkgs) lib;
+
   # the node of layout 3, which the module does not run: another data
   # folder, other ports, ZeroMQ on a port, a user and a password
   external = pkgs.writeText "external-bitcoin.conf" ''
@@ -40,9 +42,10 @@ let
     zmqpubhashblock=tcp://127.0.0.1:28600
     zmqpubsequence=tcp://127.0.0.1:28600
   '';
+
   # 6. (at evaluation) a network that is listed without enable has no units
   listed = (nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
+    system = pkgs.stdenv.hostPlatform.system;
     modules = [ self.nixosModules.default {
       services.haskoin-store.networks.btcreg = { };
       boot.loader.grub.enable = false;
@@ -53,81 +56,117 @@ let
   guard =
     if !(listed ? haskoin-btcreg-store) then true
     else throw "nixos-native: a network without enable starts services";
+
+  testRunner = pkgs.writeShellScript "nixos-native-test" ''
+    export EXTERNAL_CONF="${external}"
+    ${builtins.readFile ./nixos-native-test.sh}
+  '';
+
+  sys = nixpkgs.lib.nixosSystem {
+    system = pkgs.stdenv.hostPlatform.system;
+    modules = [
+      self.nixosModules.default
+      "${nixpkgs}/nixos/modules/profiles/qemu-guest.nix"
+      ({ lib, pkgs, ... }: {
+        boot.loader.grub.enable = true;
+        boot.loader.grub.device = "/dev/vda";
+        boot.kernelParams = [ "console=ttyS0" ];
+        fileSystems."/" = {
+          device = "/dev/disk/by-label/nixos";
+          fsType = "ext4";
+          autoResize = true;
+        };
+        system.stateVersion = "26.11";
+        networking.hostName = "haskoin-nixos";
+        documentation.enable = false;
+        documentation.nixos.enable = false;
+        documentation.man.enable = false;
+        documentation.doc.enable = false;
+        documentation.info.enable = false;
+
+        # the one line of a user's configuration
+        services.haskoin-store.networks.btcreg.enable = true;
+
+        environment.systemPackages = [ pkgs.curl pkgs.jq pkgs.valkey pkgs.iproute2 pkgs.procps pkgs.sudo bitcoind ];
+
+        systemd.services.cells-job = {
+          description = "Haskoin self-contained NixOS VM test";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+          restartIfChanged = false;
+          stopIfChanged = false;
+          path = [
+            pkgs.bash pkgs.coreutils pkgs.curl pkgs.jq pkgs.valkey pkgs.iproute2
+            pkgs.procps pkgs.gnugrep pkgs.gnused pkgs.gawk pkgs.systemd pkgs.util-linux
+            pkgs.sudo bitcoind
+          ];
+          serviceConfig = {
+            Type = "simple";
+            ExecStart = "${testRunner}";
+          };
+        };
+
+        specialisation.redis.configuration = {
+          services.redis.package = pkgs.valkey;
+          services.redis.servers.elsewhere = {
+            enable = true;
+            port = 6379;
+            bind = "127.0.0.1";
+            settings = {
+              maxmemory = "256mb";
+              maxmemory-policy = "volatile-lru";
+            };
+          };
+          systemd.services.haskoin-btcreg-store.after = [ "redis-elsewhere.service" ];
+          systemd.services.haskoin-btcreg-store.wants = [ "redis-elsewhere.service" ];
+          services.haskoin-store.networks.btcreg.redis = "redis://127.0.0.1:6379";
+        };
+
+        specialisation.alone.configuration = {
+          services.redis.package = pkgs.valkey;
+          services.redis.servers.elsewhere = {
+            enable = true;
+            port = 6379;
+            bind = "127.0.0.1";
+            settings = {
+              maxmemory = "256mb";
+              maxmemory-policy = "volatile-lru";
+            };
+          };
+          systemd.services.haskoin-btcreg-store.after = [ "redis-elsewhere.service" ];
+          systemd.services.haskoin-btcreg-store.wants = [ "redis-elsewhere.service" ];
+          systemd.services.external-node = {
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = {
+              User = "haskoin-store";
+              StateDirectory = "external-node";
+              ExecStart = "${bitcoind}/bin/bitcoind -conf=${external} -datadir=/var/lib/external-node";
+            };
+          };
+          services.haskoin-store.networks.btcreg = {
+            enable = true;
+            redis = "redis://127.0.0.1:6379";
+            node.rpc = "http://haskoin:test-only@127.0.0.1:18600/";
+            node.blocks = "/var/lib/external-node/regtest/blocks";
+          };
+        };
+
+        specialisation.removed.configuration = {
+          services.haskoin-store.networks = lib.mkForce { };
+        };
+      })
+    ];
+  };
 in
 assert guard;
-pkgs.testers.runNixOSTest {
-  name = "haskoin-store-nixos-native";
-
-  nodes.machine = { lib, ... }: {
-    imports = [ self.nixosModules.default ];
-
-    # the one line of a user's configuration
-    services.haskoin-store.networks.btcreg.enable = true;
-
-    virtualisation.memorySize = 4096;
-    virtualisation.cores = 4;
-    virtualisation.diskSize = 4096;
-    environment.systemPackages = [ pkgs.curl pkgs.jq pkgs.valkey bitcoind ];
-
-    specialisation.redis.configuration = {
-      services.redis.package = pkgs.valkey;
-      services.redis.servers.elsewhere = {
-        enable = true;
-        port = 6379;
-        bind = "127.0.0.1";
-        # what the store asks of a Redis it shares: a bound, and eviction of
-        # the keys that expire only
-        settings = {
-          maxmemory = "256mb";
-          maxmemory-policy = "volatile-lru";
-        };
-      };
-      # the module orders the store after its own Valkey only; one that
-      # starts before this Redis exits and is restarted, and a switch that
-      # sees it exit fails
-      systemd.services.haskoin-btcreg-store.after = [ "redis-elsewhere.service" ];
-      services.haskoin-store.networks.btcreg.redis = "redis://127.0.0.1:6379";
-    };
-    specialisation.alone.configuration = {
-      services.redis.package = pkgs.valkey;
-      services.redis.servers.elsewhere = {
-        enable = true;
-        port = 6379;
-        bind = "127.0.0.1";
-        # what the store asks of a Redis it shares: a bound, and eviction of
-        # the keys that expire only
-        settings = {
-          maxmemory = "256mb";
-          maxmemory-policy = "volatile-lru";
-        };
-      };
-      # the module orders the store after its own Valkey only; one that
-      # starts before this Redis exits and is restarted, and a switch that
-      # sees it exit fails
-      systemd.services.haskoin-btcreg-store.after = [ "redis-elsewhere.service" ];
-      # as user haskoin-store, so that the store reads its block files,
-      # which the node makes readable by their owner alone
-      systemd.services.external-node = {
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          User = "haskoin-store";
-          StateDirectory = "external-node";
-          ExecStart = "${bitcoind}/bin/bitcoind -conf=${external} -datadir=/var/lib/external-node";
-        };
-      };
-      services.haskoin-store.networks.btcreg = {
-        enable = true;
-        redis = "redis://127.0.0.1:6379";
-        node.rpc = "http://haskoin:test-only@127.0.0.1:18600/";
-        node.blocks = "/var/lib/external-node/regtest/blocks";
-      };
-    };
-    specialisation.removed.configuration = {
-      services.haskoin-store.networks = lib.mkForce { };
-    };
-  };
-
-  testScript = ''
-    EXTERNAL_CONF = "${external}"
-  '' + builtins.readFile ./nixos-native-test.py;
+import "${nixpkgs}/nixos/lib/make-disk-image.nix" {
+  inherit pkgs lib;
+  config = sys.config;
+  name = "haskoin-store-nixos-native-image";
+  format = "qcow2";
+  diskSize = "auto";
+  additionalSpace = "1024M";
+  partitionTableType = "legacy";
+  copyChannel = false;
 }

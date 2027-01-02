@@ -413,7 +413,7 @@ in
     test "$(jq -r .config.User $config)" = 1001:1001 || { echo "the image's user is not 1001" >&2; exit 1; }
     for layer in $(jq -r '.[0].Layers[]' $manifest); do
       tar -xf image/$layer -C root
-      tar -tvf image/$layer >> listing
+      tar --numeric-owner -tvf image/$layer >> listing
     done
     # each program runs (links into the Nix store, which the check sees)
     for p in haskoin-store valkey-server bitcoind-btc bitcoin-cli-btc bitcoind-bch bitcoin-cli-bch; do
